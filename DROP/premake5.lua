@@ -52,6 +52,7 @@ project "Drop"
    {
       "Glad"
       , "vulkan-1.lib"
+      , "volk.lib"
       -- Runtime spir-v shader compilation
       , "shaderc_combined.lib"
 
