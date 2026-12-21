@@ -19,6 +19,18 @@
 
 #include "../dependencies/GLAD/include/GLAD/glad.h"
 
+#ifdef DROP_VULKAN
+#define GLFW_INCLUDE_VULKAN
+
+// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>
+#include <Volk/volk.h>
+#include <vma/vk_mem_alloc.h>
+
+#endif // DROP_VULKAN
+
+
 // GLFW library to create window and to manage I/O
 #include "../dependencies/GLFW/include/GLFW/glfw3.h"
 
@@ -33,6 +45,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/type_ptr.hpp>
+
 
 // Drop includes
 #include "DROP/rendering/shader.h"
@@ -73,17 +86,20 @@ namespace Drop
         std::vector<Material>* materials;
         std::vector<TextureID>* textuers;
 
-        int32_t width;
-        int32_t height;
-
         bool wireframe;
         bool vSync = false;
 
         float time = 0.0f;
     };
 
+    // @TODO_ANDREA
+    // Chose what to do: 
+    // - add a ptr to a API specific extension for API state
+    // - Move the definition into an api specific .h file
     struct RendererContext {
         GLFWwindow* window = nullptr;
+        int32_t windowWidth;
+        int32_t windowHeight;
 
         GLuint depthMapFBO = 0;
         GLuint depthMap = 0;
@@ -101,9 +117,54 @@ namespace Drop
         bool drawDebug = true;
 
         // All the shader paths
-
-
         std::vector<Shader> shaders{};
+
+        // API SPECIFIC
+#ifdef DROP_VULKAN
+        VkInstance vulkanInstance = nullptr;
+        VkPhysicalDevice physicalDevice = nullptr;
+        VkDevice device = nullptr;
+        VkSurfaceKHR surface = nullptr;
+        VkFormat swapchainFormat = VK_FORMAT_B8G8R8A8_SRGB;
+        VkFormat depthFormat{ VK_FORMAT_D32_SFLOAT };
+
+        // Vulkan Memory Allocator
+        VmaAllocator vmaAllocator = nullptr;
+
+        // vulkan queue
+        uint32_t gfxQueueFamIdx = UINT32_MAX;
+        VkQueue gfxQueue = nullptr;
+
+        // vulkan swap chain
+        // We have vulkan app side dimentions different from WindowDim
+        // since the invalidation of the swap chain can happens at any time
+        // and we dont want to use the changed window dimension during any 
+        // swap chain operations
+        uint32_t swapchainWidth = 0;
+        uint32_t swapchainHeight = 0;
+        VkSwapchainKHR swapchain = nullptr;
+        std::vector<VkImage> swapchainImages;
+        // view -> how to access the image
+        std::vector<VkImageView> swapchainImageViews;
+        // sync presentation engine with engine
+        std::vector<VkSemaphore> renderCompleteSemaphores;
+        bool requireSwapchainRecreate = false;
+
+        VkImage depthImage = nullptr;
+        VkImageView depthImageView = nullptr;
+        VmaAllocation depthImageAllocation = nullptr;
+
+        // graphics pipeline related
+        VkPipelineLayout pipelineLayout = nullptr;
+        VkPipeline pipeline = nullptr;
+
+        // @TODO_ANDREA Use shaders vector and remove this temps
+        // shader resources
+        VkShaderModule vertShader = nullptr;
+        VkShaderModule fragShader = nullptr;
+
+
+#endif // DROP_VULKAN
     };
 
     namespace Renderer
@@ -161,7 +222,10 @@ namespace Drop
             , std::vector<PBParticleEmitter>& drawableParticleEmitter
         );
 
-        void Shutdown();
+        void Shutdown(
+            GLFWwindow* window
+            , RendererContext& rendererContext
+        );
 
         void CalculateLightMatrix(
             SceneContext& sceneContext

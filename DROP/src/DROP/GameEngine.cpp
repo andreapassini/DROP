@@ -215,8 +215,8 @@ namespace Drop
 			m_Game->m_Camera.OnUpdate(m_DeltaTime);
 			m_Game->m_Camera.OnResize(m_ActiveWindowHandle->GetWidth(), m_ActiveWindowHandle->GetHeight());
 
-			sceneContext.height = m_ActiveWindowHandle->GetHeight();
-			sceneContext.width = m_ActiveWindowHandle->GetWidth();
+			renderContext.windowHeight = m_ActiveWindowHandle->GetHeight();
+			renderContext.windowWidth = m_ActiveWindowHandle->GetWidth();
 			sceneContext.wireframe = m_Game->m_Wireframe;
 			sceneContext.time = m_CurrentTime;
 

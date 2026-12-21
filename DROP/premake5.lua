@@ -53,6 +53,7 @@ project "Drop"
       "Glad"
       , "vulkan-1.lib"
       , "volk.lib"
+      , "shaderc_combined.lib"
       -- Runtime spir-v shader compilation
       , "shaderc_combined.lib"
 
@@ -85,7 +86,7 @@ project "Drop"
 
    filter "system:windows"
       systemversion "latest"
-      defines { "DROP_PLATFORM_WINDOWS", "VULKAN" }
+      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN" }
 
    filter "configurations:Debug"
       defines { "DROP_DEBUG" }
