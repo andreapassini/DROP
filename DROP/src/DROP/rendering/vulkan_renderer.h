@@ -2,18 +2,111 @@
 
 #ifdef DROP_VULKAN
 
-#include "renderer.h"
-
-#define GLFW_INCLUDE_VULKAN
-
 // To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#ifndef VK_NO_PROTOTYPES
 #define VK_NO_PROTOTYPES
+#endif
+
 #include <vulkan/vulkan.h>
 #include <Volk/volk.h>
+#include <vma/vk_mem_alloc.h>
 #include <shaderc/shaderc.h>
 
+//// another check related to OpenGL loader
+//// confirm that GLAD didn't include windows.h
+//#ifdef _WINDOWS_
+//#error windows.h was included!
+//#endif
+
+// Libs includes
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+// Project specific
+#include "rendererSpec.h"
 
 namespace Drop {
+
+struct VulkanContext {
+    VkInstance vulkanInstance = nullptr;
+    VkPhysicalDevice physicalDevice = nullptr;
+    VkDevice device = nullptr;
+    VkSurfaceKHR surface = nullptr;
+    VkFormat swapchainFormat = VK_FORMAT_B8G8R8A8_SRGB;
+    VkFormat depthFormat{ VK_FORMAT_D32_SFLOAT };
+
+    // Vulkan Memory Allocator
+    VmaAllocator vmaAllocator = nullptr;
+
+    // vulkan queue
+    uint32_t gfxQueueFamIdx = UINT32_MAX;
+    VkQueue gfxQueue = nullptr;
+
+    // vulkan swap chain
+    // We have vulkan app side dimentions different from WindowDim
+    // since the invalidation of the swap chain can happens at any time
+    // and we dont want to use the changed window dimension during any 
+    // swap chain operations
+    uint32_t swapchainWidth = 0;
+    uint32_t swapchainHeight = 0;
+    VkSwapchainKHR swapchain = nullptr;
+    std::vector<VkImage> swapchainImages;
+    // view -> how to access the image
+    std::vector<VkImageView> swapchainImageViews;
+    // sync presentation engine with engine
+    std::vector<VkSemaphore> renderCompleteSemaphores;
+    bool requireSwapchainRecreate = false;
+
+    VkImage depthImage = nullptr;
+    VkImageView depthImageView = nullptr;
+    VmaAllocation depthImageAllocation = nullptr;
+
+    // graphics pipeline related
+    VkPipelineLayout pipelineLayout = nullptr;
+    VkPipeline pipeline = nullptr;
+
+    // @TODO_ANDREA Use shaders vector and remove this temps
+    // shader resources
+    VkShaderModule vertShader = nullptr;
+    VkShaderModule fragShader = nullptr;
+};
+
+// @TODO_ANDREA
+// Chose what to do: 
+// - add a ptr to a API specific extension for API state
+// - Move the definition into an api specific .h file
+struct RendererContext {
+    GLFWwindow* window = nullptr;
+    int32_t windowWidth;
+    int32_t windowHeight;
+
+    GLuint depthMapFBO = 0;
+    GLuint depthMap = 0;
+
+    // Can we extend shadow to a Cascade Shadow Maps?
+    // or even to Virtual texture Shadow Map
+    const GLuint SHADOW_WIDTH = 1024;
+    const GLuint SHADOW_HEIGHT = 1024;
+
+    glm::vec3 clearColor = glm::vec3(0.26f, 0.46f, 0.98f);
+
+    bool backFaceCulling = true;
+    EClockWise clockWiseOrder = EClockWise::COUNTER_CLOCKWISE;
+
+    bool drawDebug = true;
+
+    // All the shader paths
+    std::vector<Shader> shaders{};
+
+    // API SPECIFIC
+#ifdef DROP_VULKAN
+
+    VulkanContext vk;
+
+#endif // DROP_VULKAN
+};
 
 namespace VulkanRenderer {
 

@@ -3,6 +3,14 @@
 #include "string"
 #include "functional"
 
+// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <vulkan/vulkan.h>
+#include <Volk/volk.h>
+#include <shaderc/shaderc.hpp>
+
 #include "../dependencies/GLFW/include/GLFW/glfw3.h"
 
 namespace Drop

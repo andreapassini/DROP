@@ -5,8 +5,21 @@
 #include <stdlib.h>         // abort
 #include <iostream>
 
+#ifdef DROP_VULKAN
+// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <Volk/volk.h>
+#include <vulkan/vulkan.h>
+#include <shaderc/shaderc.hpp>
+#endif
+
 #include <glfw/glfw3.h>
+
+#ifdef DROP_OPENGL
 #include <glad/glad.h>
+#endif
 
 #include <glm/gtx/string_cast.hpp>
 
@@ -15,12 +28,18 @@
 
 #include "imgui.h"
 #include "examples/imgui_impl_glfw.h"
+
+#ifdef DROP_VULKAN
+#include "examples/imgui_impl_vulkan.h"
+#else
 #include "examples/imgui_impl_opengl3.h"
+#endif
 
 // Emedded font
 #include "ImGui/Roboto-Regular.embed"
 
 // we include the library for images loading
+#define STB_IMAGE_STATIC // solve assimp and stb image conflict
 #define STB_IMAGE_IMPLEMENTATION
 #include "../dependencies/stb_img/include/stb_image/stb_image.h"
 #define stringify( name ) #name
@@ -52,7 +71,7 @@ namespace Drop
 		: m_Specification(specification),
 		m_PhysicsEngine(0.0, 123)
 	{
-		assert(!s_Instance, "Game Engine already Exists");
+		assert(!s_Instance && "Game Engine already Exists");
 		s_Instance = this;
 
 		Init();
@@ -119,8 +138,19 @@ namespace Drop
 			style.Colors[ImGuiCol_WindowBg].w = 1.0f;
 		}
 
-		ImGui_ImplGlfw_InitForOpenGL((GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow(), true);
+#ifdef DROP_VULKAN
+		ImGui_ImplGlfw_InitForVulkan(
+			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
+			, true
+		);
+#else
+		ImGui_ImplGlfw_InitForOpenGL(
+			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
+			, true
+		);
 		ImGui_ImplOpenGL3_Init("#version 410");
+#endif // DROP_VULKAN
+
 
 		g_activeScene = new Scene();
 
@@ -262,7 +292,11 @@ namespace Drop
 			RenderingSystem::Update(g_activeScene->ecs, m_DeltaTime);
 
 			// render your GUI
+#ifdef DROP_VULKAN
+			ImGui_ImplVulkan_NewFrame();
+#else
 			ImGui_ImplOpenGL3_NewFrame();
+#endif
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
 
@@ -274,8 +308,16 @@ namespace Drop
 
 			// Rendering ImGui
 			ImGui::Render();
+#ifdef DROP_VULKAN
+			//@TOOD_Andrea Fix this call, look at the ezample
+			VkCommandBuffer command_buffer;
+			ImGui_ImplVulkan_RenderDrawData(
+				ImGui::GetDrawData()
+				, command_buffer
+			);
+#else
 			ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
+#endif
 			if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
 			{
 				GLFWwindow* backup_current_context = glfwGetCurrentContext();
@@ -293,8 +335,14 @@ namespace Drop
 	{
 		m_Game->OnDetach();
 
+#ifdef DROP_VULKAN
+		ImGui_ImplVulkan_Shutdown();
+#else
 		ImGui_ImplOpenGL3_Shutdown();
+#endif
+
 		ImGui_ImplGlfw_Shutdown();
+
 		ImGui::DestroyContext();
 
 		m_ActiveWindowHandle.reset(); // delete the object, leaving m_WindowHandle empty

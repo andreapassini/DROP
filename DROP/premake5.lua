@@ -24,6 +24,10 @@ project "Drop"
       ,  "_CRT_SECURE_NO_WARNINGS"
       , "_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH"
       , "GLFW_INCLUDE_NONE"
+      -- , "GLFW_INCLUDE_VULKAN"
+      , "VK_NO_PROTOTYPES"
+      , "VK_KHR_surface"
+      -- , "VOLK_IMPLEMENTATION" -- https://vulkan.lunarg.com/doc/sdk/1.4.370.0/windows/volk.html
 	}
 
 
@@ -35,7 +39,7 @@ project "Drop"
 
       , "%{IncludeDir.vulkan}"
       , "%{IncludeDir.GLFW}"
-		, "%{IncludeDir.Glad}"
+		-- , "%{IncludeDir.Glad}" -- @TODO_Andrea Add filter and options to include it only when using OPENGL
 		, "%{IncludeDir.ImGui}"
 		, "%{IncludeDir.glm}"
 		, "%{IncludeDir.stb_image}"
@@ -51,11 +55,11 @@ project "Drop"
    links
    {
       "Glad"
-      , "vulkan-1.lib"
-      , "volk.lib"
-      , "shaderc_combined.lib"
+      -- , "vulkan-1.lib"
+      -- , "volk.lib" // try using method 3, volh.h header only https://vulkan.lunarg.com/doc/sdk/1.4.370.0/windows/volk.html
+      -- , "shaderc_combined.lib"
+      , "shaderc_shared.lib"
       -- Runtime spir-v shader compilation
-      , "shaderc_combined.lib"
 
       , "GLFW"
       

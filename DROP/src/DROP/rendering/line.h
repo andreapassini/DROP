@@ -5,6 +5,30 @@
 #include "glm/glm.hpp"
 #include "vector"
 
+#ifdef DROP_VULKAN
+
+class Line {
+public:
+
+    Line(glm::vec3 start, glm::vec3 end, glm::vec3 color = DEFAULT_LINE_COLOR);
+
+    // Use a union for vertices and start/end points
+    union {
+        struct {
+            glm::vec3 m_StartPoint;
+            glm::vec3 m_EndPoint;
+        };
+
+        float m_Vertices[6];
+    };
+
+    // Do we really need a ModelMatrix? 
+    // cant we just transform the points and use a identity matrix when drawing?
+    glm::mat4 m_ModelMatrix = glm::mat4(1.0f);
+    glm::vec3 m_LineColor;
+};
+
+#else
 
 class Line
 {
@@ -68,3 +92,5 @@ private:
     //glm::vec3 m_EndPoint;
 
 };
+
+#endif // DROP_VULKAN

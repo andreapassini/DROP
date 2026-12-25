@@ -14,6 +14,8 @@
 #include "DROP/terrain/terrainSystem.h"
 #include "DROP/terrain/terrainTargetComponent.h"
 
+#include "DROP/rendering/renderer.h"
+
 #define UV_GRID_SIM_DIFFUSE_MAP 0
 #define CRACKED_SOIL_DIFFUSE_MAP 1
 #define WIDOWS_LOGO_DIFFUSE_MAP 2
@@ -400,7 +402,7 @@ public:
         ImGui::Separator();
         if (ImGui::Button("Recompile all shaders \nin materials (R as shortcut)")) {
             Renderer::RecompileAllShadersInMaterials(
-                gameEngine->g_activeScene->ecs.GetSingletonComponent<SceneContext>()
+                gameEngine->g_activeScene->ecs.GetSingletonComponent<Drop::SceneContext>()
                 , gameEngine->g_activeScene->ecs.GetSingletonComponent<RendererContext>()
             );
         }

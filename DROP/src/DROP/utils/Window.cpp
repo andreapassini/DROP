@@ -2,8 +2,20 @@
 #include "Log.h"
 #include "Window.h"
 
-#include <GLFW/glfw3.h>
+#ifdef DROP_VULKAN
+// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <vulkan/vulkan.h>
+#include <Volk/volk.h>
+#include <shaderc/shaderc.hpp>
+
+#elif DROP_OPENGL
 #include <glad/glad.h>
+#endif
+
+#include <GLFW/glfw3.h>
 #include <GL/GL.h>
 
 using namespace Drop;
@@ -57,6 +69,10 @@ namespace Drop
 		//// we set if the window is resizable
 		//glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);   // If u want to resize it, u have to change also the camera
 
+#if DROP_VULKAN
+		glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+#endif
+
 		m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
 
 		// Consider making Context Graphics Lib independent
@@ -68,6 +84,8 @@ namespace Drop
 		}
 
 		glfwMakeContextCurrent(m_Window);
+
+#ifdef DROP_OPENGL
 		int status = gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 		assert(status, "Failed to initialize Glad!");
 
@@ -75,6 +93,7 @@ namespace Drop
 		LOG_CORE_INFO("  Vendor: {0}", glGetString(GL_VENDOR));
 		LOG_CORE_INFO("  Renderer: {0}", glGetString(GL_RENDERER));
 		LOG_CORE_INFO("  Version: {0}", glGetString(GL_VERSION));
+#endif
 
 		glfwSetWindowUserPointer(m_Window, &m_Data);
 		SetVSync(true);

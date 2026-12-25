@@ -29,6 +29,8 @@ namespace YAML
 			Node node;
 			node.push_back(rhs.x);
 			node.push_back(rhs.y);
+
+			return node;
 		}
 		static bool decode(const Node& node, VgMath::Vector2& rhs)
 		{
@@ -37,6 +39,8 @@ namespace YAML
 			
 			rhs.x = node[0].as<VgMath::Scalar>();
 			rhs.y = node[1].as<VgMath::Scalar>();
+
+			return true;
 		}
 	};
 	template<>
@@ -48,6 +52,8 @@ namespace YAML
 			node.push_back(rhs.x);
 			node.push_back(rhs.y);
 			node.push_back(rhs.z);
+
+			return node;
 		}
 		static bool decode(const Node& node, VgMath::Vector3& rhs)
 		{
@@ -57,6 +63,8 @@ namespace YAML
 			rhs.x = node[0].as<VgMath::Scalar>();
 			rhs.y = node[1].as<VgMath::Scalar>();
 			rhs.z = node[2].as<VgMath::Scalar>();
+
+			return true;
 		}
 	};
 	template<>
@@ -69,6 +77,8 @@ namespace YAML
 			node.push_back(rhs.y);
 			node.push_back(rhs.z);
 			node.push_back(rhs.w);
+
+			return node;
 		}
 		static bool decode(const Node& node, VgMath::Vector4& rhs)
 		{
@@ -79,6 +89,8 @@ namespace YAML
 			rhs.y = node[1].as<VgMath::Scalar>();
 			rhs.z = node[2].as<VgMath::Scalar>();
 			rhs.w = node[3].as<VgMath::Scalar>();
+
+			return true;
 		}
 	};
 	template<>
@@ -89,6 +101,8 @@ namespace YAML
 			Node node;
 			node.push_back(rhs.im);
 			node.push_back(rhs.re);
+
+			return node;
 		}
 		static bool decode(const Node& node, VgMath::Quaternion& rhs)
 		{
@@ -97,6 +111,8 @@ namespace YAML
 
 			rhs.im = node[0].as<VgMath::Vector3>();
 			rhs.re = node[1].as<VgMath::Scalar>();
+
+			return true;
 		}
 	};
 }

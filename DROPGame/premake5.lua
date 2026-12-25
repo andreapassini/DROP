@@ -19,6 +19,10 @@ project "DropGame"
       "_CRT_SECURE_NO_WARNINGS"
       , "_ALLOW_ITERATOR_DEBUG_LEVEL_MISMATCH"
       , "GLFW_INCLUDE_NONE"
+      -- , "GLFW_INCLUDE_VULKAN"
+      , "VK_NO_PROTOTYPES"
+      , "VK_KHR_surface"
+      -- , "VOLK_IMPLEMENTATION" -- https://vulkan.lunarg.com/doc/sdk/1.4.370.0/windows/volk.html -- ONLY ONE FILE NOT HERE
 	}
 
    includedirs
@@ -34,6 +38,7 @@ project "DropGame"
       -- , "%{IncludeDir.stb_image}"
       , "%{IncludeDir.assimp}"
       -- , "%{IncludeDir.yaml_cpp}"
+      , "%{IncludeDir.vulkan}"
    }
 
    links
@@ -43,14 +48,15 @@ project "DropGame"
 
    filter "system:windows"
       systemversion "latest"
-      defines { "DROP_PLATFORM_WINDOWS" }
+      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN" }
 
    filter "configurations:Debug"
       defines { "DROP_DEBUG" }
       runtime "Debug"
       optimize "Off"
       symbols "On"
-      -- buildoptions "/MDd"
+      -- buildoptions "/MDd" -- d for Debug
+      -- buildoptions "/MD"
       buildoptions "/MT"
 
    filter "configurations:Release"

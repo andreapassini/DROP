@@ -2,24 +2,28 @@
 
 #include "renderer.h"
 
-#define GLFW_INCLUDE_VULKAN
+// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
+#ifndef VK_NO_PROTOTYPES
+#define VK_NO_PROTOTYPES
+#endif
+#include <vulkan/vulkan.h>
+#include <Volk/volk.h>
+#include <shaderc/shaderc.hpp>
 
 #include "vulkan_renderer.h"
+//#include <examples/imgui_impl_glfw.cpp>
+#include "../dependencies/GLFW/include/GLFW/glfw3.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-// To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
-#define VK_NO_PROTOTYPES
-#include <vulkan/vulkan.h>
-#include <Volk/volk.h>
-#include <shaderc/shaderc.hpp>
 
 #include "assert.h"
-#include "DROP/rendering/shader.h"
 #include "DROP/utils/camera.h"
+#include "rendererSpec.h"
+#include "DROP/rendering/shader.h"
 
 #include "colors.h"
 #include "DROP/sceneGraph/sceneGraph.h"
@@ -226,12 +230,12 @@ bool VulkanRenderer::InitializeVulkanInstance(
     instCreateInfo.enabledExtensionCount = static_cast<uint32_t>(requestedExtensions.size());
     instCreateInfo.ppEnabledExtensionNames = requestedExtensions.data();
 
-    if (vkCreateInstance(&instCreateInfo, nullptr, &rendererContext.vulkanInstance) != VK_SUCCESS)
+    if (vkCreateInstance(&instCreateInfo, nullptr, &rendererContext.vk.vulkanInstance) != VK_SUCCESS)
     {
         return false;
     }
 
-    volkLoadInstance(rendererContext.vulkanInstance);
+    volkLoadInstance(rendererContext.vk.vulkanInstance);
     return true;
 }
 
@@ -240,10 +244,10 @@ bool VulkanRenderer::CreateVulkanSurface(
     , RendererContext& rendererContext
 ) {
     VkResult err = glfwCreateWindowSurface(
-        rendererContext.vulkanInstance
+        rendererContext.vk.vulkanInstance
         , window
         , NULL
-        , &rendererContext.surface
+        , &rendererContext.vk.surface
     );
 
     return err;
@@ -256,10 +260,10 @@ bool VulkanRenderer::FindPhysicalDevice(
     // enumerate all physical devices
     uint32_t physDeviceCount = 0;
     // First call it for get the device count
-    vkEnumeratePhysicalDevices(rendererContext.vulkanInstance, &physDeviceCount, nullptr);
+    vkEnumeratePhysicalDevices(rendererContext.vk.vulkanInstance, &physDeviceCount, nullptr);
     std::vector<VkPhysicalDevice> physicalDevices(physDeviceCount);
     // Call it again with the buffer
-    vkEnumeratePhysicalDevices(rendererContext.vulkanInstance, &physDeviceCount, physicalDevices.data());
+    vkEnumeratePhysicalDevices(rendererContext.vk.vulkanInstance, &physDeviceCount, physicalDevices.data());
 
     VkPhysicalDevice physicalDevice = nullptr;
     if (physDeviceCount)
@@ -284,14 +288,14 @@ bool VulkanRenderer::FindPhysicalDevice(
     uint32_t formatCount = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(
         physicalDevice
-        , rendererContext.surface
+        , rendererContext.vk.surface
         , &formatCount
         , nullptr
     );
     std::vector<VkSurfaceFormatKHR> surfaceFormats(formatCount);
     vkGetPhysicalDeviceSurfaceFormatsKHR(
         physicalDevice
-        , rendererContext.surface
+        , rendererContext.vk.surface
         , &formatCount
         , surfaceFormats.data()
     );
@@ -299,7 +303,7 @@ bool VulkanRenderer::FindPhysicalDevice(
     bool formatSupported = false;
     for (const VkSurfaceFormatKHR& surfFormat : surfaceFormats)
     {
-        if (surfFormat.format == rendererContext.swapchainFormat)
+        if (surfFormat.format == rendererContext.vk.swapchainFormat)
         {
             formatSupported = true;
             break;
@@ -327,13 +331,13 @@ bool VulkanRenderer::FindGraphicsQueue(
     // grab all of the queue families
     uint32_t queueFamCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties2(
-        rendererContext.physicalDevice
+        rendererContext.vk.physicalDevice
         , &queueFamCount
         , nullptr
     );
     std::vector<VkQueueFamilyProperties2> queueFamProps(queueFamCount, { VK_STRUCTURE_TYPE_QUEUE_FAMILY_PROPERTIES_2 });
     vkGetPhysicalDeviceQueueFamilyProperties2(
-        rendererContext.physicalDevice
+        rendererContext.vk.physicalDevice
         , &queueFamCount
         , queueFamProps.data()
     );
@@ -343,9 +347,9 @@ bool VulkanRenderer::FindGraphicsQueue(
         // ensure it has presentation support
         VkBool32 hasPresentSupport = false;
         vkGetPhysicalDeviceSurfaceSupportKHR(
-            rendererContext.physicalDevice
+            rendererContext.vk.physicalDevice
             , currentFamIdx
-            , rendererContext.surface
+            , rendererContext.vk.surface
             , &hasPresentSupport
         );
 
@@ -354,7 +358,7 @@ bool VulkanRenderer::FindGraphicsQueue(
         if (props.queueFamilyProperties.queueFlags & VK_QUEUE_GRAPHICS_BIT 
             && hasPresentSupport
         ) {
-            rendererContext.gfxQueueFamIdx = currentFamIdx;
+            rendererContext.vk.gfxQueueFamIdx = currentFamIdx;
             return true;
         }
     }
@@ -369,11 +373,11 @@ bool VulkanRenderer::CreateLogicalDevice(
     , RendererContext& rendererContext
 ) {
     float queuePriority = 1.0f;
-    std::vector<uint32_t> queueFamiles{ rendererContext.gfxQueueFamIdx };
+    std::vector<uint32_t> queueFamiles{ rendererContext.vk.gfxQueueFamIdx };
 
     VkDeviceQueueCreateInfo gfxQueueInfo{};
     gfxQueueInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-    gfxQueueInfo.queueFamilyIndex = rendererContext.gfxQueueFamIdx;
+    gfxQueueInfo.queueFamilyIndex = rendererContext.vk.gfxQueueFamIdx;
     gfxQueueInfo.queueCount = 1;
     gfxQueueInfo.pQueuePriorities = &queuePriority;
 
@@ -394,7 +398,7 @@ bool VulkanRenderer::CreateLogicalDevice(
     supportedFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     supportedFeatures.pNext = &supportedFeatures12;
 
-    vkGetPhysicalDeviceFeatures2(rendererContext.physicalDevice, &supportedFeatures);
+    vkGetPhysicalDeviceFeatures2(rendererContext.vk.physicalDevice, &supportedFeatures);
 
     // check if what we need is supported
     if (!supportedFeatures13.dynamicRendering 
@@ -440,10 +444,10 @@ bool VulkanRenderer::CreateLogicalDevice(
     devCreateInfo.pEnabledFeatures = nullptr;
 
     const VkResult bDeviceCreated = vkCreateDevice(
-        rendererContext.physicalDevice
+        rendererContext.vk.physicalDevice
         , &devCreateInfo
         , nullptr
-        , &rendererContext.device
+        , &rendererContext.vk.device
     );
 
     if (bDeviceCreated != VK_SUCCESS)
@@ -454,16 +458,16 @@ bool VulkanRenderer::CreateLogicalDevice(
 
     // grab the VkQueue object finally
     vkGetDeviceQueue(
-        rendererContext.device
-        , rendererContext.gfxQueueFamIdx
+        rendererContext.vk.device
+        , rendererContext.vk.gfxQueueFamIdx
         , 0
-        , &rendererContext.gfxQueue
+        , &rendererContext.vk.gfxQueue
     );
 
-    if (!rendererContext.gfxQueue)
+    if (!rendererContext.vk.gfxQueue)
     {
         //showError("Couldn't get the graphics queue");
-        assert(0 && "!rendererContext.gfxQueue");
+        assert(0 && "!rendererContext.vk.gfxQueue");
         return false;
     }
 
@@ -479,16 +483,16 @@ bool VulkanRenderer::InitializeVMA(
     VmaVulkanFunctions vmaFuncInfo{};
     VmaAllocatorCreateInfo vmaAllocInfo{};
     vmaAllocInfo.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT; // access VRAM from shader with a ptr
-    vmaAllocInfo.physicalDevice = rendererContext.physicalDevice;
-    vmaAllocInfo.device = rendererContext.device;
+    vmaAllocInfo.physicalDevice = rendererContext.vk.physicalDevice;
+    vmaAllocInfo.device = rendererContext.vk.device;
     vmaAllocInfo.pVulkanFunctions = &vmaFuncInfo;
-    vmaAllocInfo.instance = rendererContext.vulkanInstance;
+    vmaAllocInfo.instance = rendererContext.vk.vulkanInstance;
     vmaAllocInfo.vulkanApiVersion = VULKAN_VERSION;
 
     // vma can import directly from volk
     vmaImportVulkanFunctionsFromVolk(&vmaAllocInfo, &vmaFuncInfo);
 
-    if (vmaCreateAllocator(&vmaAllocInfo, &rendererContext.vmaAllocator) != VK_SUCCESS)
+    if (vmaCreateAllocator(&vmaAllocInfo, &rendererContext.vk.vmaAllocator) != VK_SUCCESS)
     {
         return false;
     }
@@ -502,13 +506,13 @@ bool VulkanRenderer::CreateSwapchain(
     GLFWwindow* window
     , RendererContext& rendererContext
 ) {
-    rendererContext.swapchainWidth = rendererContext.windowWidth;
-    rendererContext.swapchainHeight = rendererContext.windowHeight;
+    rendererContext.vk.swapchainWidth = rendererContext.windowWidth;
+    rendererContext.vk.swapchainHeight = rendererContext.windowHeight;
 
     VkSurfaceCapabilitiesKHR surfaceCaps{};
     VkResult bPhysicalDeviceSurfaceCapabilitiesKHR = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
-        rendererContext.physicalDevice
-        , rendererContext.surface
+        rendererContext.vk.physicalDevice
+        , rendererContext.vk.surface
         , &surfaceCaps
     );
     if (bPhysicalDeviceSurfaceCapabilitiesKHR != VK_SUCCESS)
@@ -521,12 +525,12 @@ bool VulkanRenderer::CreateSwapchain(
     // @TODO_ANDREA Check minImageCount and maxImageCount
     VkSwapchainCreateInfoKHR swapchainCreateInfo{};
     swapchainCreateInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    swapchainCreateInfo.surface = rendererContext.surface;
+    swapchainCreateInfo.surface = rendererContext.vk.surface;
     swapchainCreateInfo.minImageCount = surfaceCaps.minImageCount;
-    swapchainCreateInfo.imageFormat = rendererContext.swapchainFormat;
+    swapchainCreateInfo.imageFormat = rendererContext.vk.swapchainFormat;
     swapchainCreateInfo.imageColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
-    swapchainCreateInfo.imageExtent.width = rendererContext.swapchainWidth;
-    swapchainCreateInfo.imageExtent.height = rendererContext.swapchainHeight;
+    swapchainCreateInfo.imageExtent.width = rendererContext.vk.swapchainWidth;
+    swapchainCreateInfo.imageExtent.height = rendererContext.vk.swapchainHeight;
     swapchainCreateInfo.imageArrayLayers = 1;
     swapchainCreateInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     swapchainCreateInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -540,10 +544,10 @@ bool VulkanRenderer::CreateSwapchain(
     swapchainCreateInfo.presentMode = VK_PRESENT_MODE_FIFO_KHR;
 
     VkResult bSwapchainKHR = vkCreateSwapchainKHR(
-        rendererContext.device
+        rendererContext.vk.device
         , &swapchainCreateInfo
         , nullptr
-        , &rendererContext.swapchain
+        , &rendererContext.vk.swapchain
     );
 
     if (bSwapchainKHR != VK_SUCCESS)
@@ -556,29 +560,29 @@ bool VulkanRenderer::CreateSwapchain(
     // grab the swapchain images
     uint32_t imageCount = 0;
     vkGetSwapchainImagesKHR(
-        rendererContext.device
-        , rendererContext.swapchain
+        rendererContext.vk.device
+        , rendererContext.vk.swapchain
         , &imageCount
         , nullptr
     );
-    rendererContext.swapchainImages.resize(imageCount);
+    rendererContext.vk.swapchainImages.resize(imageCount);
     vkGetSwapchainImagesKHR(
-        rendererContext.device
-        , rendererContext.swapchain
+        rendererContext.vk.device
+        , rendererContext.vk.swapchain
         , &imageCount
-        , rendererContext.swapchainImages.data()
+        , rendererContext.vk.swapchainImages.data()
     );
 
-    rendererContext.swapchainImageViews.resize(imageCount);
+    rendererContext.vk.swapchainImageViews.resize(imageCount);
 
     // create the swapchain image views
-    for (size_t i = 0; i < rendererContext.swapchainImages.size(); ++i)
+    for (size_t i = 0; i < rendererContext.vk.swapchainImages.size(); ++i)
     {
         VkImageViewCreateInfo imgViewInfo{};
         imgViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        imgViewInfo.image = rendererContext.swapchainImages[i];
+        imgViewInfo.image = rendererContext.vk.swapchainImages[i];
         imgViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        imgViewInfo.format = rendererContext.swapchainFormat;
+        imgViewInfo.format = rendererContext.vk.swapchainFormat;
         imgViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         imgViewInfo.subresourceRange.baseMipLevel = 0;
         imgViewInfo.subresourceRange.levelCount = 1;
@@ -586,10 +590,10 @@ bool VulkanRenderer::CreateSwapchain(
         imgViewInfo.subresourceRange.layerCount = 1;
 
         VkResult bImageView = vkCreateImageView(
-            rendererContext.device
+            rendererContext.vk.device
             , &imgViewInfo
             , nullptr
-            , &rendererContext.swapchainImageViews[i]
+            , &rendererContext.vk.swapchainImageViews[i]
         );
         if (bImageView != VK_SUCCESS)
         {
@@ -600,13 +604,15 @@ bool VulkanRenderer::CreateSwapchain(
     }
 
     // semaphores used to signal render completion
-    rendererContext.renderCompleteSemaphores.resize(rendererContext.swapchainImages.size());
-    for (VkSemaphore& semaphore : rendererContext.renderCompleteSemaphores)
+    rendererContext.vk.renderCompleteSemaphores.resize(
+        rendererContext.vk.swapchainImages.size()
+    );
+    for (VkSemaphore& semaphore : rendererContext.vk.renderCompleteSemaphores)
     {
         VkSemaphoreCreateInfo semaphoreInfo{};
         semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
         VkResult bSemaphoreCreated = vkCreateSemaphore(
-            rendererContext.device
+            rendererContext.vk.device
             , &semaphoreInfo
             , nullptr
             , &semaphore
@@ -624,9 +630,9 @@ bool VulkanRenderer::CreateSwapchain(
     VkImageCreateInfo depthCreateInfo{};
     depthCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     depthCreateInfo.imageType = VK_IMAGE_TYPE_2D;
-    depthCreateInfo.format = rendererContext.depthFormat;
-    depthCreateInfo.extent.width = rendererContext.swapchainWidth;
-    depthCreateInfo.extent.height = rendererContext.swapchainHeight;
+    depthCreateInfo.format = rendererContext.vk.depthFormat;
+    depthCreateInfo.extent.width = rendererContext.vk.swapchainWidth;
+    depthCreateInfo.extent.height = rendererContext.vk.swapchainHeight;
     depthCreateInfo.extent.depth = 1;
     depthCreateInfo.mipLevels = 1;
     depthCreateInfo.arrayLayers = 1;
@@ -640,11 +646,11 @@ bool VulkanRenderer::CreateSwapchain(
     allocInfo.usage = VMA_MEMORY_USAGE_AUTO;
 
     VkResult bImageCreated = vmaCreateImage(
-        rendererContext.vmaAllocator
+        rendererContext.vk.vmaAllocator
         , &depthCreateInfo
         , &allocInfo
-        , &rendererContext.depthImage
-        , &rendererContext.depthImageAllocation
+        , &rendererContext.vk.depthImage
+        , &rendererContext.vk.depthImageAllocation
         , nullptr
     );
 
@@ -657,19 +663,19 @@ bool VulkanRenderer::CreateSwapchain(
 
     VkImageViewCreateInfo depthImgViewInfo{};
     depthImgViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    depthImgViewInfo.image = rendererContext.depthImage;
+    depthImgViewInfo.image = rendererContext.vk.depthImage;
     depthImgViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    depthImgViewInfo.format = rendererContext.depthFormat;
+    depthImgViewInfo.format = rendererContext.vk.depthFormat;
     depthImgViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depthImgViewInfo.subresourceRange.levelCount = 1;
     depthImgViewInfo.subresourceRange.layerCount = 1;
     //depthImgViewInfo.subresourceRange{ .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = 1 };
 
     VkResult bDepthBufferImageCreated = vkCreateImageView(
-        rendererContext.device
+        rendererContext.vk.device
         , &depthImgViewInfo
         , nullptr
-        , &rendererContext.depthImageView
+        , &rendererContext.vk.depthImageView
     );
     if (bDepthBufferImageCreated != VK_SUCCESS)
     {
@@ -686,50 +692,50 @@ void VulkanRenderer::DestroySwapchain(
     GLFWwindow* window
     , RendererContext& rendererContext
 ) {
-    for (VkImageView swapchainImgView : rendererContext.swapchainImageViews)
+    for (VkImageView swapchainImgView : rendererContext.vk.swapchainImageViews)
     {
         vkDestroyImageView(
-            rendererContext.device
+            rendererContext.vk.device
             , swapchainImgView
             , nullptr
         );
     }
-    rendererContext.swapchainImageViews.clear();
+    rendererContext.vk.swapchainImageViews.clear();
 
     // destroy render-complete ssemaphores
-    for (VkSemaphore& semaphore : rendererContext.renderCompleteSemaphores)
+    for (VkSemaphore& semaphore : rendererContext.vk.renderCompleteSemaphores)
     {
         vkDestroySemaphore(
-            rendererContext.device
+            rendererContext.vk.device
             , semaphore
             , nullptr
         );
     }
-    rendererContext.renderCompleteSemaphores.clear();
+    rendererContext.vk.renderCompleteSemaphores.clear();
 
-    if (rendererContext.swapchain)
+    if (rendererContext.vk.swapchain)
     {
         vkDestroySwapchainKHR(
-            rendererContext.device
-            , rendererContext.swapchain
+            rendererContext.vk.device
+            , rendererContext.vk.swapchain
             , nullptr
         );
-        rendererContext.swapchain = nullptr;
+        rendererContext.vk.swapchain = nullptr;
     }
 
     // destroy the depth buffer along with the swapchain
-    if (rendererContext.depthImageView)
+    if (rendererContext.vk.depthImageView)
     {
         vkDestroyImageView(
-            rendererContext.device
-            , rendererContext.depthImageView
+            rendererContext.vk.device
+            , rendererContext.vk.depthImageView
             , nullptr
         );
         vmaDestroyImage(
-            rendererContext.vmaAllocator
-            , rendererContext.depthImage
-            , rendererContext.depthImageAllocation);
-        rendererContext.depthImageView = nullptr;
+            rendererContext.vk.vmaAllocator
+            , rendererContext.vk.depthImage
+            , rendererContext.vk.depthImageAllocation);
+        rendererContext.vk.depthImageView = nullptr;
     }
 
 }
@@ -803,22 +809,22 @@ bool VulkanRenderer::CreateShaders(
 ) {
     // Create shader modules
     // create the shader modules that we'll need for the graphics pipeline
-    rendererContext.vertShader = CreateShaderModule(
-        rendererContext.device
+    rendererContext.vk.vertShader = CreateShaderModule(
+        rendererContext.vk.device
         , "vulkanTriangle.vert"
         , shaderc_shader_kind::shaderc_vertex_shader
     );
-    if (!rendererContext.vertShader)
+    if (!rendererContext.vk.vertShader)
     {
         return false;
     }
 
-    rendererContext.fragShader = CreateShaderModule(
-        rendererContext.device
+    rendererContext.vk.fragShader = CreateShaderModule(
+        rendererContext.vk.device
         , "vulkanTriangle.frag"
         , shaderc_shader_kind::shaderc_fragment_shader
     );
-    if (!rendererContext.fragShader)
+    if (!rendererContext.vk.fragShader)
     {
         return false;
     }
@@ -839,10 +845,10 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     pipelineLayoutInfo.setLayoutCount = 0;
     pipelineLayoutInfo.pushConstantRangeCount = 0;
     VkResult bPipelineLayoutCreated = vkCreatePipelineLayout(
-        rendererContext.device
+        rendererContext.vk.device
         , &pipelineLayoutInfo
         , nullptr
-        , &rendererContext.pipelineLayout);
+        , &rendererContext.vk.pipelineLayout);
     if (bPipelineLayoutCreated != VK_SUCCESS)
     {
         //showError("Unable to create the pipeline layout");
@@ -858,7 +864,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
         VkPipelineShaderStageCreateInfo vkPipelineShaderStageCreateInfo{};
         vkPipelineShaderStageCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         vkPipelineShaderStageCreateInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-        vkPipelineShaderStageCreateInfo.module = rendererContext.vertShader;
+        vkPipelineShaderStageCreateInfo.module = rendererContext.vk.vertShader;
         vkPipelineShaderStageCreateInfo.pName = entryPoint;
 
         shaderStages.push_back(vkPipelineShaderStageCreateInfo);
@@ -867,7 +873,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
         VkPipelineShaderStageCreateInfo vkPipelineShaderStageCreateInfo{};
         vkPipelineShaderStageCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         vkPipelineShaderStageCreateInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        vkPipelineShaderStageCreateInfo.module = rendererContext.fragShader;
+        vkPipelineShaderStageCreateInfo.module = rendererContext.vk.fragShader;
         vkPipelineShaderStageCreateInfo.pName = entryPoint;
 
         shaderStages.push_back(vkPipelineShaderStageCreateInfo);
@@ -942,8 +948,8 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     VkPipelineRenderingCreateInfo renderInfo{};
     renderInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
     renderInfo.colorAttachmentCount = 1;
-    renderInfo.pColorAttachmentFormats = &rendererContext.swapchainFormat;
-    renderInfo.depthAttachmentFormat = rendererContext.depthFormat;
+    renderInfo.pColorAttachmentFormats = &rendererContext.vk.swapchainFormat;
+    renderInfo.depthAttachmentFormat = rendererContext.vk.swapchainFormat;
 
     // Create the graphics pipeline
     VkGraphicsPipelineCreateInfo pipelineInfo{};
@@ -959,16 +965,16 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     pipelineInfo.pDepthStencilState = &depthStencilInfo;
     pipelineInfo.pColorBlendState = &blendInfo;
     pipelineInfo.pDynamicState = &dynamicStateInfo;
-    pipelineInfo.layout = rendererContext.pipelineLayout;
+    pipelineInfo.layout = rendererContext.vk.pipelineLayout;
     pipelineInfo.renderPass = VK_NULL_HANDLE; // not using render passes
 
     VkResult bGraphicsPipelinesCreated = vkCreateGraphicsPipelines(
-        rendererContext.device
+        rendererContext.vk.device
         , nullptr
         , 1
         , &pipelineInfo
         , nullptr
-        , &rendererContext.pipeline
+        , &rendererContext.vk.pipeline
     );
 
     if (bGraphicsPipelinesCreated != VK_SUCCESS)
@@ -978,7 +984,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
         return nullptr;
     }
 
-    return rendererContext.pipeline;
+    return rendererContext.vk.pipeline;
 }
 
 // ------------------------------------
@@ -1051,25 +1057,25 @@ void Renderer::Shutdown(
     );
 
     // Destroy VMA
-    if (rendererContext.vmaAllocator)
+    if (rendererContext.vk.vmaAllocator)
     {
-        vmaDestroyAllocator(rendererContext.vmaAllocator);
+        vmaDestroyAllocator(rendererContext.vk.vmaAllocator);
     }
 
     // Destroy Vulkan Surface
-    if (rendererContext.surface)
+    if (rendererContext.vk.surface)
     {
         vkDestroySurfaceKHR(
-            rendererContext.vulkanInstance
-            , rendererContext.surface
+            rendererContext.vk.vulkanInstance
+            , rendererContext.vk.surface
             , nullptr
         );  
     }
 
     // Destroy Vulkan Instance
-    if (rendererContext.vulkanInstance)
+    if (rendererContext.vk.vulkanInstance)
     {
-        vkDestroyInstance(rendererContext.vulkanInstance, nullptr);
+        vkDestroyInstance(rendererContext.vk.vulkanInstance, nullptr);
     }
 
 

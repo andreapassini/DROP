@@ -103,7 +103,7 @@ size_t File::ReadBinaryFile(
 
 	if (ferror(f))
 	{
-		char* error;
+		char* error = nullptr;
 		perror(error);
 		clearerr(f);
 		DebugBreak();

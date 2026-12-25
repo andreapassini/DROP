@@ -1,5 +1,11 @@
 #include "line.h"
 
+#ifdef  DROP_VULKAN
+
+
+
+#else
+
 #include <glad/glad.h>
 #include <glfw/glfw3.h>
 
@@ -69,3 +75,5 @@ void Line::FreeGPUresources()
         m_VBO = 0;
     }
 }
+
+#endif //  DROP_VULKAN
