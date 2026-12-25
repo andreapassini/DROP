@@ -49,6 +49,11 @@ project "DropGame"
    filter "system:windows"
       systemversion "latest"
       defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN" }
+      postbuildmessage "Copying shaderc_shared.dll..." -- Required for /MD missmatch with static lib
+      postbuildcommands
+      {
+         '{COPYFILE} "%{LibDir.vulkan_libs}/shaderc_shared.dll" "%{cfg.targetdir}"'
+      }
 
    filter "configurations:Debug"
       defines { "DROP_DEBUG" }
