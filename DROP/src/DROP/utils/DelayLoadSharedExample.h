@@ -13,8 +13,11 @@
 // // Needs this in the premake project of the EXE (not the static lib),
 // // with shaderc_shared.lib still linked:
 // //
-// //    links { "delayimp.lib" }
-// //    linkoptions { "/DELAYLOAD:shaderc_shared.dll" }
+// 1. premake, in the exe project (not Drop)
+// filter "system:windows"
+//    links { "delayimp.lib" }
+//    linkoptions { "/DELAYLOAD:shaderc_shared.dll" }
+// Keep shaderc_shared.lib linked as it is now.
 
 // #define WIN32_LEAN_AND_MEAN
 // #define NOMINMAX
@@ -42,7 +45,7 @@
 //     return true; // Never freed: stays loaded until exit
 // }
 
-// // Usage:
+// // Usage before any other calls to shaderc:
 // //    if (!LoadShaderc()) return 1;
 // //    shaderc::Compiler compiler;
 
