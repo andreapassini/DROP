@@ -73,7 +73,13 @@ namespace Drop
 		glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 #endif
 
-		m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
+		m_Window = glfwCreateWindow(
+			(int)props.Width
+			, (int)props.Height
+			, m_Data.Title.c_str()
+			, nullptr
+			, nullptr
+		);
 
 		// Consider making Context Graphics Lib independent
 		if (!m_Window)

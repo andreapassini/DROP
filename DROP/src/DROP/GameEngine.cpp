@@ -335,6 +335,15 @@ namespace Drop
 	{
 		m_Game->OnDetach();
 
+		SceneContext& sceneContext = g_activeScene->ecs.GetSingletonComponent<SceneContext>();
+		RendererContext& rendererContext = g_activeScene->ecs.GetSingletonComponent<RendererContext>();
+		TerrainsContext& terrainsContext = g_activeScene->ecs.GetSingletonComponent<TerrainsContext>();
+
+		Renderer::Shutdown(
+			rendererContext.window
+			, rendererContext
+		);
+
 #ifdef DROP_VULKAN
 		ImGui_ImplVulkan_Shutdown();
 #else
