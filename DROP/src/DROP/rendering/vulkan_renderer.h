@@ -28,6 +28,13 @@
 #include "rendererSpec.h"
 
 namespace Drop {
+    constexpr static uint32_t MaxFramesInFlight{ 2 };
+
+struct FrameResources{
+    VkCommandPool commandPool = nullptr;
+    VkCommandBuffer commandBuffer = nullptr;
+    VkSemaphore imageAcquiredSemaphore = nullptr;
+};
 
 struct VulkanContext {
     VkInstance vulkanInstance = nullptr;
@@ -49,6 +56,7 @@ struct VulkanContext {
     // since the invalidation of the swap chain can happens at any time
     // and we dont want to use the changed window dimension during any 
     // swap chain operations
+    bool bRequireSwapChainRecreate = false;
     uint32_t swapchainWidth = 0;
     uint32_t swapchainHeight = 0;
     VkSwapchainKHR swapchain = nullptr;
@@ -71,6 +79,23 @@ struct VulkanContext {
     // shader resources
     VkShaderModule vertShader = nullptr;
     VkShaderModule fragShader = nullptr;
+
+    // frame and synchronization resources
+    VkSemaphore timelineSemaphore = nullptr;
+    uint64_t nextSignalValue = MaxFramesInFlight + 1; // value that the semaphore will wait on
+    std::array<FrameResources, MaxFramesInFlight> frameResources;
+    
+    // Swap chain images and frames in flight are indipendent values
+    // - swap chain images: images/canvas that the os give us
+    //      before lending them to the presentation, we rotate thought them
+    // - frames in flight are copies of our data so CPU and GPU dont need a mutex 
+    //      each time they edit something 
+    // We need to match ne minimum number of swap chain images 
+    // matches the number of frames in flight
+    // if we have 4 frames in flight but only 2 swap chain images, we need to wait
+    // the presentation engine to be done showing the frame on screen before proceeding 
+    // to the GPU frame calculation
+
 };
 
 // @TODO_ANDREA
@@ -163,6 +188,14 @@ VkShaderModule CreateShaderModule(
 );
 
 bool CreateGraphicsPipeline(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+);
+bool CreateSyncResources(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+);
+bool CreateCommandBuffer(
     GLFWwindow* window
     , RendererContext& rendererContext
 );

@@ -34,10 +34,12 @@
 
 #define VULKAN_VERSION VK_API_VERSION_1_4
 
-// https://www.youtube.com/watch?v=DC9FBRQKNck&t=363s
+// https://www.youtube.com/watch?v=DC9FBRQKNck&t=363s (1.37)
 
 
 namespace Drop {
+
+    using namespace VulkanRenderer;
 
 #if DROP_DEBUG
 VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -165,7 +167,339 @@ void Renderer::Init(
         return;
     }
 
+    if (!VulkanRenderer::CreateSyncResources(window, rendererContext))
+    {
+        assert(0 && "!VulkanRenderer::CreateGraphicsPipeline");
+        return;
+    }
 
+    if (!VulkanRenderer::CreateCommandBuffer(window, rendererContext))
+    {
+        assert(0 && "!VulkanRenderer::CreateGraphicsPipeline");
+        return;
+    }
+    
+}
+
+void Renderer::Render(
+    GLFWwindow* window
+    , SceneContext& sceneContext
+    , RendererContext& rendererContext
+) {
+    // first check if our swapchain is still valid
+    if (rendererContext.vk.requireSwapchainRecreate)
+    {
+        // Hard GPU flush (wait to end work) before swapchain operations
+        vkDeviceWaitIdle(rendererContext.vk.device);
+        DestroySwapchain(
+            window
+            , rendererContext
+        );
+        CreateSwapchain(
+            window
+            , rendererContext
+        );
+        rendererContext.vk.requireSwapchainRecreate = false;
+    }
+
+    // Assuming not already increased 
+    const uint32_t frameResIndex = sceneContext.frameIndex++ % MaxFramesInFlight;
+    //const uint32_t frameResIndex = sceneContext.frameIndex % MaxFramesInFlight;
+    const uint64_t signalValue = rendererContext.vk.nextSignalValue++;
+    const uint64_t waitValue = signalValue - MaxFramesInFlight;
+
+    VkSemaphoreWaitInfo waitInfo{};
+    waitInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+    waitInfo.semaphoreCount = 1;
+    waitInfo.pSemaphores = &rendererContext.vk.timelineSemaphore;
+    waitInfo.pValues = &waitValue; // since we start signalValue with MaxFramesInFlight+1, the first MaxFramesInFlight will not wait
+
+    // make the CPU wait for the GPU semaphore
+    vkWaitSemaphores(
+        rendererContext.vk.device
+        , &waitInfo
+        , UINT64_MAX
+    );
+
+    // now its safe to start recording commands
+    // get the current frame resources
+    FrameResources& res = rendererContext.vk.frameResources[frameResIndex];
+    vkResetCommandPool(
+        rendererContext.vk.device, 
+        res.commandPool
+        , 0
+    ); // reuse the cmd pool by resetting the pool
+
+    // get the resources for this frame
+    VkSemaphore imageAcquireSemaphore = rendererContext.vk.frameResources[frameResIndex].imageAcquiredSemaphore;
+
+    uint32_t imageIndex = 0;
+    VkResult acquireResult = vkAcquireNextImageKHR(
+        rendererContext.vk.device
+        , rendererContext.vk.swapchain
+        , UINT64_MAX
+        , imageAcquireSemaphore
+        , VK_NULL_HANDLE
+        , &imageIndex
+    );
+
+    // handle resize and out-of-date images, may need swapchain recreate
+    if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
+    {
+        rendererContext.vk.requireSwapchainRecreate = true;
+        return;
+    }
+    else if (acquireResult == VK_SUBOPTIMAL_KHR)
+    {
+        // can render this frame, recreate next time around
+        rendererContext.vk.requireSwapchainRecreate = true;
+    }
+
+    // begin recording commands
+    VkCommandBufferBeginInfo cmdBeginInfo{};
+    cmdBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    cmdBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; // submit one time and then reset
+
+    vkBeginCommandBuffer(res.commandBuffer, &cmdBeginInfo);
+
+    // transition the color and depth images
+    // Barrier for commands, can be fine grained tuned for read or write access barrier
+    // During a barrier, swap chain image memory layout transition can be performed to better set the data for the right operation
+    std::vector<VkImageMemoryBarrier2> layoutBarriers{};
+
+    { // swap chain color image memory layout transition
+        VkImageMemoryBarrier2 imgaeMemBarrier2L{};
+        imgaeMemBarrier2L.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        imgaeMemBarrier2L.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        imgaeMemBarrier2L.srcAccessMask = 0; // blocking reads and writes
+        imgaeMemBarrier2L.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        imgaeMemBarrier2L.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        imgaeMemBarrier2L.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; // we dont care about the previous layout
+        imgaeMemBarrier2L.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; // the state to be reached for barrier to pass
+        imgaeMemBarrier2L.image = rendererContext.vk.swapchainImages[imageIndex];
+
+        VkImageSubresourceRange subresourceRange{};
+        subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; // we are transitioning the color image
+        subresourceRange.baseMipLevel = 0;
+        subresourceRange.levelCount = 1;
+        subresourceRange.baseArrayLayer = 0;
+        subresourceRange.layerCount = 1;
+
+        imgaeMemBarrier2L.subresourceRange = subresourceRange;
+        layoutBarriers.emplace_back(imgaeMemBarrier2L);
+    }
+
+    { // swap chain depth image memory layout transition
+        VkImageMemoryBarrier2 imgaeMemBarrier2L{};
+        imgaeMemBarrier2L.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        imgaeMemBarrier2L.srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT; // after the early depth fragment test
+        imgaeMemBarrier2L.srcAccessMask = 0;
+        // both specified to control memory access at both stages (write);
+        imgaeMemBarrier2L.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        imgaeMemBarrier2L.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        imgaeMemBarrier2L.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        imgaeMemBarrier2L.newLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; // we set the image for the depth layout for optimal performance
+        imgaeMemBarrier2L.image = rendererContext.vk.depthImage;
+
+        VkImageSubresourceRange subresourceRange{};
+        subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        subresourceRange.baseMipLevel = 0;
+        subresourceRange.levelCount = 1;
+        subresourceRange.baseArrayLayer = 0;
+        subresourceRange.layerCount = 1;
+
+        imgaeMemBarrier2L.subresourceRange = subresourceRange;
+        layoutBarriers.emplace_back(imgaeMemBarrier2L);
+    }
+    
+    VkDependencyInfo depInfo{};
+    depInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    depInfo.imageMemoryBarrierCount = static_cast<uint32_t>(layoutBarriers.size());
+    depInfo.pImageMemoryBarriers = layoutBarriers.data();
+
+    vkCmdPipelineBarrier2(res.commandBuffer, &depInfo);
+
+    // We are usign dynamic rendering and not render passes
+    // render passes are much havier and require a bunch of data like frame data, attachment, layout transitions and implicit barriers
+    // they are a black box to configure. DynamicRendering is more explicit 
+
+    // Render targets
+    // setup the attachments (color and depth) and begin rendering (dynamic)
+    VkRenderingAttachmentInfo colorAttachInfo{};
+    colorAttachInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    colorAttachInfo.imageView = rendererContext.vk.swapchainImageViews[imageIndex];
+    colorAttachInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // clear the image
+    colorAttachInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE; // keep data for presentation
+    VkClearValue clearValue{};
+    VkClearColorValue clearColorValue{ 0.01f, 0.01f, 0.01f, 1 }; // CLEAR COLOR
+    clearValue.color = clearColorValue;
+    colorAttachInfo.clearValue = clearValue; // keep data for presentation
+
+    VkRenderingAttachmentInfo depthAttachInfo{};
+    depthAttachInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    depthAttachInfo.imageView = rendererContext.vk.depthImageView;
+    depthAttachInfo.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    depthAttachInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // clear the depth data
+    depthAttachInfo.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; // don't care after rendering
+    VkClearValue depthClearValue{};
+    VkClearDepthStencilValue depthClearDepthStencilValue{ 1.0f, 0 };
+    depthClearValue.depthStencil = depthClearDepthStencilValue;
+    depthAttachInfo.clearValue = depthClearValue; // keep data for presentation
+
+    VkRenderingInfo renderingInfo{};
+    renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    VkRect2D renderAreacRect2D{}; // absolute canvas size for the renderer
+    renderAreacRect2D.offset.x = 0;
+    renderAreacRect2D.offset.y = 0;
+    renderAreacRect2D.extent.width = rendererContext.vk.swapchainWidth;
+    renderAreacRect2D.extent.height = rendererContext.vk.swapchainHeight;
+    renderingInfo.renderArea = renderAreacRect2D;
+    renderingInfo.layerCount = 1;
+    renderingInfo.colorAttachmentCount = 1;
+    renderingInfo.pColorAttachments = &colorAttachInfo;
+    renderingInfo.pDepthAttachment = &depthAttachInfo;
+
+    // begin dynamic rendering
+    vkCmdBeginRendering(res.commandBuffer, &renderingInfo);
+    {
+        // set the viewpot and scissor state
+        VkViewport viewport{};
+        viewport.x = 0;
+        viewport.y = 0;
+        viewport.width = static_cast<float>(rendererContext.vk.swapchainWidth);
+        viewport.height = static_cast<float>(rendererContext.vk.swapchainHeight);
+
+        vkCmdSetViewport(
+            res.commandBuffer
+            , 0 // index first viewport object
+            , 1 // num viewport objects
+            , &viewport
+        );
+
+        VkRect2D scissor{}; // useful for text os scroll widgets
+        scissor.offset.x = 0;
+        scissor.offset.y = 0;
+        scissor.extent.width = rendererContext.vk.swapchainWidth;
+        scissor.extent.height = rendererContext.vk.swapchainHeight;
+
+        vkCmdSetScissor(
+            res.commandBuffer
+            , 0
+            , 1
+            , &scissor
+        );
+
+        // draw our triangle
+        vkCmdBindPipeline(
+            res.commandBuffer
+            , VK_PIPELINE_BIND_POINT_GRAPHICS
+            , rendererContext.vk.pipeline
+        );
+
+        vkCmdDraw(
+            res.commandBuffer
+            , 3 // vertexCount
+            , 1 // instanceCount
+            , 0 // firstVertex
+            , 0 // firstInstance
+        );
+    }
+    // end dynamic rendering
+    vkCmdEndRendering(res.commandBuffer);
+
+
+    // To display the image, it needs to be in another image memory layout
+    // So another barrier to have the transition
+
+    // transition the image from color attachment to presentation so we can show it
+    VkImageMemoryBarrier2 presentLayoutBarrier{};
+
+    presentLayoutBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    presentLayoutBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    presentLayoutBarrier.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    presentLayoutBarrier.dstStageMask = VK_PIPELINE_STAGE_2_NONE; // nothing is waiting, but the cache is flushed and layout is transition
+    presentLayoutBarrier.dstAccessMask = 0;
+    presentLayoutBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    presentLayoutBarrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    presentLayoutBarrier.image = rendererContext.vk.swapchainImages[imageIndex];
+    VkImageSubresourceRange subresourceRange{};
+    subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    subresourceRange.baseMipLevel = 0;
+    subresourceRange.levelCount = 1;
+    subresourceRange.baseArrayLayer = 0;
+    subresourceRange.layerCount = 1;
+    presentLayoutBarrier.subresourceRange = subresourceRange;
+
+    VkDependencyInfo presentDepInfo{};
+    presentDepInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    presentDepInfo.imageMemoryBarrierCount = 1;
+    presentDepInfo.pImageMemoryBarriers = &presentLayoutBarrier;
+
+    vkCmdPipelineBarrier2(res.commandBuffer, &presentDepInfo);
+
+    vkEndCommandBuffer(res.commandBuffer);
+
+    // Once the command buffer is filled
+    // Submit it to the queue
+
+    // ensure swapchain image is actually vailable to start color output
+    VkSemaphoreSubmitInfo imageAcquireWaitInfo{};
+    imageAcquireWaitInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+    imageAcquireWaitInfo.semaphore = imageAcquireSemaphore; // handed over the presentation layer at vkAcquireNextImageKHR
+    imageAcquireWaitInfo.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT; // wait before drawing to image
+
+    // signal that the image can be presented
+    std::vector<VkSemaphoreSubmitInfo> semaphoreSignals{};
+
+    {
+        VkSemaphoreSubmitInfo semaphoreSubmitInfo{}; // render work completion signal
+        semaphoreSubmitInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+        semaphoreSubmitInfo.semaphore = rendererContext.vk.renderCompleteSemaphores[imageIndex]; // presentation layer will wait on all the renderign stuff
+        semaphoreSubmitInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT;
+        semaphoreSignals.emplace_back(semaphoreSubmitInfo);
+    }
+    {
+        VkSemaphoreSubmitInfo semaphoreSubmitInfo{}; // entire frame is completed (timeline)
+        semaphoreSubmitInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
+        semaphoreSubmitInfo.semaphore = rendererContext.vk.timelineSemaphore;
+        semaphoreSubmitInfo.value = signalValue; // signal to the CPU that it can operate to the next frame in flight
+        semaphoreSubmitInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+        semaphoreSignals.emplace_back(semaphoreSubmitInfo);
+    }
+
+    VkCommandBufferSubmitInfo cmdSubmitInfo{};
+    cmdSubmitInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+    cmdSubmitInfo.commandBuffer = res.commandBuffer;
+
+    VkSubmitInfo2 submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    submitInfo.waitSemaphoreInfoCount = 1;
+    submitInfo.pWaitSemaphoreInfos = &imageAcquireWaitInfo; // ensure the image is ready
+    submitInfo.commandBufferInfoCount = 1;
+    submitInfo.pCommandBufferInfos = &cmdSubmitInfo;
+    submitInfo.signalSemaphoreInfoCount = static_cast<uint32_t>(semaphoreSignals.size());
+    submitInfo.pSignalSemaphoreInfos = semaphoreSignals.data();
+
+    vkQueueSubmit2(
+        rendererContext.vk.gfxQueue
+        , 1
+        , &submitInfo
+        , VK_NULL_HANDLE // we could add another fence here, since we are using timeline semaphore we dont need it
+    );
+
+    // present the image
+    VkPresentInfoKHR presentInfo{};
+    presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    presentInfo.waitSemaphoreCount = 1;
+    // render work completed semaphore
+    presentInfo.pWaitSemaphores = &rendererContext.vk.renderCompleteSemaphores[imageIndex];
+    presentInfo.swapchainCount = 1;
+    presentInfo.pSwapchains = &rendererContext.vk.swapchain;
+    presentInfo.pImageIndices = &imageIndex;
+    presentInfo.pResults = nullptr;
+
+    vkQueuePresentKHR(rendererContext.vk.gfxQueue, &presentInfo);
 }
 
 // Vulkan Setup
@@ -987,6 +1321,112 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     return rendererContext.vk.pipeline;
 }
 
+bool VulkanRenderer::CreateSyncResources(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+) {
+    // Timeline semaphores can substitute fences (CPU-GPU sync) and binary semaphores (GPU-GPU sync)
+    // A timeline semaphores is monotonically increasing 64 bit counter
+    VkSemaphoreTypeCreateInfo semaphoreTypeInfo{};
+    semaphoreTypeInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+    semaphoreTypeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+    semaphoreTypeInfo.initialValue = Drop::MaxFramesInFlight;
+
+    VkSemaphoreCreateInfo semaphoreInfo{};
+    semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    semaphoreInfo.pNext = &semaphoreTypeInfo;
+    
+    VkResult bSemaphore = vkCreateSemaphore(
+        rendererContext.vk.device
+        , &semaphoreInfo
+        , nullptr
+        , &rendererContext.vk.timelineSemaphore
+    );
+
+    if (bSemaphore != VK_SUCCESS)
+    {
+        //showError("Unable to create the timeline semaphore");
+        assert(0 && "Unable to create the timeline semaphore");
+        return false;
+    }
+
+    // Presentation engine synchorinization
+    // per-frame image-acquire semaphores
+    for (FrameResources& res : rendererContext.vk.frameResources)
+    {
+        // create the binary semaphores
+        VkSemaphoreCreateInfo semaphoreInfo{};
+        semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+        VkResult bCurrentSemaphore = vkCreateSemaphore(
+            rendererContext.vk.device
+            , &semaphoreInfo
+            , nullptr
+            , &res.imageAcquiredSemaphore
+        );
+        if (bCurrentSemaphore != VK_SUCCESS)
+        {
+            //showError("Error creating the per-frame image-acquire semaphore");
+            assert(0 && "Error creating the per - frame image - acquire semaphore");
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// having a command buffer allows to have different threads pushing commands in their command buffers
+// indipendently and sync only at the submissions
+// if we have multiple frames in flight we need multiple commands buffers
+// for each command buffer we need a command pool (do not alloc each commands)
+bool VulkanRenderer::CreateCommandBuffer(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+) {
+    for (FrameResources& res : rendererContext.vk.frameResources)
+    {
+        // we'll give each frame its own pool, faster cmd buffer resets this way
+        VkCommandPoolCreateInfo poolInfo{};
+        poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        poolInfo.queueFamilyIndex = rendererContext.vk.gfxQueueFamIdx;
+
+        VkResult bCreatedCommandPool = vkCreateCommandPool(
+            rendererContext.vk.device
+            , &poolInfo
+            , nullptr
+            , &res.commandPool
+        );
+
+        if (bCreatedCommandPool != VK_SUCCESS)
+        {
+            //showError("Unable to create command buffer pool");
+            assert(0 && "Unable to create command buffer pool");
+            return false;
+        }
+
+        // create the command buffer for this frame
+        VkCommandBufferAllocateInfo cmdAllocInfo{};
+        cmdAllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        cmdAllocInfo.commandPool = res.commandPool;
+        cmdAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        cmdAllocInfo.commandBufferCount = 1;
+
+        VkResult bAllocatedCommandBuffers = vkAllocateCommandBuffers(
+            rendererContext.vk.device
+            , &cmdAllocInfo
+            , &res.commandBuffer
+        );
+
+        if (bAllocatedCommandBuffers != VK_SUCCESS)
+        {
+            //showError("Unable to allocate command buffer");
+            assert(0 && "Unable to allocate command buffer");
+            return false;
+        }
+    }
+    return true;
+
+}
+
 // ------------------------------------
 
 void Renderer::RenderParticles(
@@ -1050,6 +1490,69 @@ void Renderer::Shutdown(
 ) {
     // MUST BE CALLED
     assert(0);
+
+    // Flush GPU
+    vkDeviceWaitIdle(rendererContext.vk.device);
+
+    // frame / sync object cleanup
+    if (rendererContext.vk.timelineSemaphore)
+    {
+        vkDestroySemaphore(
+            rendererContext.vk.device
+            , rendererContext.vk.timelineSemaphore
+            , nullptr
+        );
+    }
+    for (auto& res : rendererContext.vk.frameResources)
+    {
+        vkDestroySemaphore(
+            rendererContext.vk.device
+            , res.imageAcquiredSemaphore
+            , nullptr
+        );
+        vkDestroyCommandPool(
+            rendererContext.vk.device
+            , res.commandPool
+            , nullptr
+        ); // destroys buffers implicitly
+    }
+
+    // pipeline cleanup
+    if (rendererContext.vk.pipelineLayout)
+    {
+        vkDestroyPipelineLayout(
+            rendererContext.vk.device
+            , rendererContext.vk.pipelineLayout
+            , nullptr
+        );
+    }
+    if (rendererContext.vk.pipeline)
+    {
+        vkDestroyPipeline(
+            rendererContext.vk.device
+            , rendererContext.vk.pipeline
+            , nullptr
+        );
+    }
+
+    // cleanup shaders
+    if (rendererContext.vk.vertShader)
+    {
+        vkDestroyShaderModule(
+            rendererContext.vk.device
+            , rendererContext.vk.vertShader
+            , nullptr
+        );
+    }
+    if (rendererContext.vk.fragShader)
+    {
+        vkDestroyShaderModule(
+            rendererContext.vk.device
+            , rendererContext.vk.fragShader
+            , nullptr
+        );
+    }
+
 
     VulkanRenderer::DestroySwapchain(
         window

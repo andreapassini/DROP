@@ -48,6 +48,7 @@ struct SceneContext {
     bool vSync = false;
 
     float time = 0.0f;
+    uint64_t frameIndex = 0;
 };
 
 }

@@ -44,6 +44,12 @@ namespace Drop
     namespace Renderer
     {
         void Init(GLFWwindow* window, RendererContext& rendererContext);
+        
+        void Render(
+            GLFWwindow* window
+            , SceneContext& sceneContext
+            , RendererContext& rendererContext
+        );
 
         //void RenderScene(
         //    SceneContext& sceneContext
