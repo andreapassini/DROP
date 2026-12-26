@@ -584,7 +584,7 @@ bool VulkanRenderer::CreateVulkanSurface(
         , &rendererContext.vk.surface
     );
 
-    return err;
+    return err == VK_SUCCESS;
 }
 
 bool VulkanRenderer::FindPhysicalDevice(
@@ -647,10 +647,12 @@ bool VulkanRenderer::FindPhysicalDevice(
     {
         //showError("Requested swapchain format is not supported by the surface");
         assert(0 && "Requested swapchain format is not supported by the surface");
-        return nullptr;
+        return false;
     }
 
-    return physicalDevice;
+    rendererContext.vk.physicalDevice = physicalDevice;
+    assert(rendererContext.vk.physicalDevice);
+    return true;
 }
 
 // With a graphics queue Vulkan guarantees implicit support for:
