@@ -127,7 +127,10 @@ namespace Drop
 
 	void Window::OnEndFrame()
 	{
+#ifdef DROP_OPENGL
 		glfwSwapBuffers(m_Window);
+#endif // DROP_OPENGL
+
 	}
 
 	bool Window::IsShouldClose()
@@ -142,10 +145,12 @@ namespace Drop
 
 	void Window::SetVSync(bool enabled)
 	{
+#ifdef DROP_OPENGL
 		if (enabled)
 			glfwSwapInterval(1);
 		else
 			glfwSwapInterval(0);
+#endif // DROP_OPENGL
 
 		m_Data.VSync = enabled;
 	}
