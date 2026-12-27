@@ -115,41 +115,41 @@ namespace Drop
 		m_ActiveWindowHandle = std::unique_ptr<Window>(Window::Create());
 		Input::m_ActiveWindowHandle = (GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow();
 
-		// ImGui SETUP
-		IMGUI_CHECKVERSION();
-		ImGui::CreateContext();
-		ImGuiIO& io = ImGui::GetIO(); (void)io;
-		io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;       // Enable Keyboard Controls
-		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
-		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;           // Enable Docking
-		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;         // Enable Multi-Viewport / Platform Windows
-		//io.ConfigViewportsNoAutoMerge = true;
-		//io.ConfigViewportsNoTaskBarIcon = true;
-
-		// Setup Dear ImGui style
-		ImGui::StyleColorsDark();
-		//ImGui::StyleColorsClassic();
-
-		// When viewports are enabled we tweak WindowRounding/WindowBg so platform windows can look identical to regular ones.
-		ImGuiStyle& style = ImGui::GetStyle();
-		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
-		{
-			style.WindowRounding = 0.0f;
-			style.Colors[ImGuiCol_WindowBg].w = 1.0f;
-		}
-
-#ifdef DROP_VULKAN
-		ImGui_ImplGlfw_InitForVulkan(
-			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
-			, true
-		);
-#else
-		ImGui_ImplGlfw_InitForOpenGL(
-			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
-			, true
-		);
-		ImGui_ImplOpenGL3_Init("#version 410");
-#endif // DROP_VULKAN
+//		// ImGui SETUP
+//		IMGUI_CHECKVERSION();
+//		ImGui::CreateContext();
+//		ImGuiIO& io = ImGui::GetIO(); (void)io;
+//		io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;       // Enable Keyboard Controls
+//		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
+//		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;           // Enable Docking
+//		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;         // Enable Multi-Viewport / Platform Windows
+//		//io.ConfigViewportsNoAutoMerge = true;
+//		//io.ConfigViewportsNoTaskBarIcon = true;
+//
+//		// Setup Dear ImGui style
+//		ImGui::StyleColorsDark();
+//		//ImGui::StyleColorsClassic();
+//
+//		// When viewports are enabled we tweak WindowRounding/WindowBg so platform windows can look identical to regular ones.
+//		ImGuiStyle& style = ImGui::GetStyle();
+//		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+//		{
+//			style.WindowRounding = 0.0f;
+//			style.Colors[ImGuiCol_WindowBg].w = 1.0f;
+//		}
+//
+//#ifdef DROP_VULKAN
+//		ImGui_ImplGlfw_InitForVulkan(
+//			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
+//			, true
+//		);
+//#else
+//		ImGui_ImplGlfw_InitForOpenGL(
+//			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
+//			, true
+//		);
+//		ImGui_ImplOpenGL3_Init("#version 410");
+//#endif // DROP_VULKAN
 
 
 		g_activeScene = new Scene();
@@ -294,40 +294,40 @@ namespace Drop
 
 			RenderingSystem::Update(g_activeScene->ecs, m_DeltaTime);
 
-			// render your GUI
-#ifdef DROP_VULKAN
-			ImGui_ImplVulkan_NewFrame();
-#else
-			ImGui_ImplOpenGL3_NewFrame();
-#endif
-			ImGui_ImplGlfw_NewFrame();
-			ImGui::NewFrame();
+//			// render your GUI
+//#ifdef DROP_VULKAN
+//			ImGui_ImplVulkan_NewFrame();
+//#else
+//			ImGui_ImplOpenGL3_NewFrame();
+//#endif
+//			ImGui_ImplGlfw_NewFrame();
+//			ImGui::NewFrame();
 
 			m_Game->OnUIRender();
-			ImGui::End();		
+			//ImGui::End();		
 
-			ImGuiIO& io = ImGui::GetIO();
-			io.DisplaySize = ImVec2((float)m_ActiveWindowHandle->GetWidth(), (float)m_ActiveWindowHandle->GetHeight());
+			//ImGuiIO& io = ImGui::GetIO();
+			//io.DisplaySize = ImVec2((float)m_ActiveWindowHandle->GetWidth(), (float)m_ActiveWindowHandle->GetHeight());
 
-			// Rendering ImGui
-			ImGui::Render();
-#ifdef DROP_VULKAN
-			//@TOOD_Andrea Fix this call, look at the ezample
-			VkCommandBuffer command_buffer;
-			ImGui_ImplVulkan_RenderDrawData(
-				ImGui::GetDrawData()
-				, command_buffer
-			);
-#else
-			ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-#endif
-			if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
-			{
-				GLFWwindow* backup_current_context = glfwGetCurrentContext();
-				ImGui::UpdatePlatformWindows();
-				ImGui::RenderPlatformWindowsDefault();
-				glfwMakeContextCurrent(backup_current_context);
-			}
+			//// Rendering ImGui
+			//ImGui::Render();
+//#ifdef DROP_VULKAN
+//			//@TOOD_Andrea Fix this call, look at the ezample
+//			VkCommandBuffer command_buffer;
+//			ImGui_ImplVulkan_RenderDrawData(
+//				ImGui::GetDrawData()
+//				, command_buffer
+//			);
+//#else
+//			ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+//#endif
+//			if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+//			{
+//				GLFWwindow* backup_current_context = glfwGetCurrentContext();
+//				ImGui::UpdatePlatformWindows();
+//				ImGui::RenderPlatformWindowsDefault();
+//				glfwMakeContextCurrent(backup_current_context);
+//			}
 
 			// Swapping back and front buffers
 			m_ActiveWindowHandle->OnEndFrame();

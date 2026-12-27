@@ -382,45 +382,45 @@ public:
 	{
         GameEngine* gameEngine = GameEngine::GetInstance();
 
-		ImGui::Begin("Drop Rendering");	
+		//ImGui::Begin("Drop Rendering");	
 
-        ImGui::Text("Fps: %d", (int)(1.0f/m_DebugDeltaTime));
-        ImGui::Text("Average Fps: %d\n\tevery %.2f sec ", m_AverageFPS, m_FrameAverageCalulationDuration);
+  //      ImGui::Text("Fps: %d", (int)(1.0f/m_DebugDeltaTime));
+  //      ImGui::Text("Average Fps: %d\n\tevery %.2f sec ", m_AverageFPS, m_FrameAverageCalulationDuration);
 
-        ImGui::Separator();
-        ImGui::Checkbox("Pause Particle Update", &m_PauseParticleUpdate);
+  //      ImGui::Separator();
+  //      ImGui::Checkbox("Pause Particle Update", &m_PauseParticleUpdate);
 
-        ImGui::Separator();
-        ImGui::Checkbox("VSync", &m_VSync);
+  //      ImGui::Separator();
+  //      ImGui::Checkbox("VSync", &m_VSync);
 
-        ImGui::Separator();
-        ImGui::Checkbox("Wireframe", &m_Wireframe);
+  //      ImGui::Separator();
+  //      ImGui::Checkbox("Wireframe", &m_Wireframe);
 
-        ImGui::Separator();
-        ImGui::Checkbox("Draw Debug Lines", &gameEngine->g_activeScene->ecs.GetSingletonComponent<RendererContext>().drawDebug);
+  //      ImGui::Separator();
+  //      ImGui::Checkbox("Draw Debug Lines", &gameEngine->g_activeScene->ecs.GetSingletonComponent<RendererContext>().drawDebug);
 
-        ImGui::Separator();
-        if (ImGui::Button("Recompile all shaders \nin materials (R as shortcut)")) {
-            Renderer::RecompileAllShadersInMaterials(
-                gameEngine->g_activeScene->ecs.GetSingletonComponent<Drop::SceneContext>()
-                , gameEngine->g_activeScene->ecs.GetSingletonComponent<RendererContext>()
-            );
-        }
-        
-        ImGui::Begin("Drop Scene");
-        ImGui::Separator();
+  //      ImGui::Separator();
+  //      if (ImGui::Button("Recompile all shaders \nin materials (R as shortcut)")) {
+  //          Renderer::RecompileAllShadersInMaterials(
+  //              gameEngine->g_activeScene->ecs.GetSingletonComponent<Drop::SceneContext>()
+  //              , gameEngine->g_activeScene->ecs.GetSingletonComponent<RendererContext>()
+  //          );
+  //      }
+  //      
+  //      ImGui::Begin("Drop Scene");
+  //      ImGui::Separator();
 
-        ImGui::Text("Camera pos: \n\t%.3f, \n\t%.3f, \n\t%.3f", m_Camera.m_Position.x, m_Camera.m_Position.y, m_Camera.m_Position.z);
-        // Sphere pos
-        TerrainsContext& terrainsContext = gameEngine->g_activeScene->ecs.GetSingletonComponent<TerrainsContext>();
-        TransformComponent* currentTargetTransformComponent = gameEngine->g_activeScene->ecs.Get<TransformComponent>(terrainsContext.targetID);
-        if (currentTargetTransformComponent)
-        {
-            VgMath::Vector3 targetPosition = currentTargetTransformComponent->localTransform.translate;
-            ImGui::Text("Sphere pos: \n\t%.3f, \n\t%.3f, \n\t%.3f", targetPosition.x, targetPosition.y, targetPosition.z);
-        }
-            
-		ImGui::End();
+  //      ImGui::Text("Camera pos: \n\t%.3f, \n\t%.3f, \n\t%.3f", m_Camera.m_Position.x, m_Camera.m_Position.y, m_Camera.m_Position.z);
+  //      // Sphere pos
+  //      TerrainsContext& terrainsContext = gameEngine->g_activeScene->ecs.GetSingletonComponent<TerrainsContext>();
+  //      TransformComponent* currentTargetTransformComponent = gameEngine->g_activeScene->ecs.Get<TransformComponent>(terrainsContext.targetID);
+  //      if (currentTargetTransformComponent)
+  //      {
+  //          VgMath::Vector3 targetPosition = currentTargetTransformComponent->localTransform.translate;
+  //          ImGui::Text("Sphere pos: \n\t%.3f, \n\t%.3f, \n\t%.3f", targetPosition.x, targetPosition.y, targetPosition.z);
+  //      }
+  //          
+		//ImGui::End();
 
 		//ImGui::ShowDemoWindow();
 	}
