@@ -172,6 +172,9 @@ namespace Drop
 		//renderContext->backFaceCulling = true;
 		//renderContext->clockWiseOrder = EClockWise::CLOCKWISE;
 
+		renderContext->windowWidth = m_ActiveWindowHandle->GetWidth();
+		renderContext->windowHeight = m_ActiveWindowHandle->GetHeight();
+
 		Renderer::Init(
 			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
 			, *renderContext

@@ -2,6 +2,8 @@
 
 #include "renderer.h"
 
+#include <filesystem>
+
 // To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
 #ifndef VK_NO_PROTOTYPES
 #define VK_NO_PROTOTYPES
@@ -1083,7 +1085,8 @@ VkShaderModule VulkanRenderer::CreateShaderModule(
 ) {
     // create absolute file path
     // Based on Working Directory
-    const std::string shaderPath = "src/shaders/" + fileName;
+    const std::string shaderPath = "../DROP/src/DROP/shaders/" + fileName;
+    std::cout << "Current path is " << std::filesystem::current_path() << std::endl;
     const std::string src = readTextFile(shaderPath);
     if (src.empty())
     {
@@ -1285,7 +1288,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     renderInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
     renderInfo.colorAttachmentCount = 1;
     renderInfo.pColorAttachmentFormats = &rendererContext.vk.swapchainFormat;
-    renderInfo.depthAttachmentFormat = rendererContext.vk.swapchainFormat;
+    renderInfo.depthAttachmentFormat = rendererContext.vk.depthFormat;
 
     // Create the graphics pipeline
     VkGraphicsPipelineCreateInfo pipelineInfo{};
