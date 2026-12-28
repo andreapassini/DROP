@@ -18,13 +18,14 @@ namespace Drop
 		static std::shared_ptr<spdlog::logger> s_ClientLogger;
 	};
 
+	void PrintVarArgs(const char* msg, ...);
 }
-
 // Core log macros
 #define LOG_CORE_TRACE(...)    ::Drop::Log::GetCoreLogger()->trace(__VA_ARGS__)
 #define LOG_CORE_INFO(...)     ::Drop::Log::GetCoreLogger()->info(__VA_ARGS__)
 #define LOG_CORE_WARN(...)     ::Drop::Log::GetCoreLogger()->warn(__VA_ARGS__)
-#define LOG_CORE_ERROR(...)    ::Drop::Log::GetCoreLogger()->error(__FILE__, "\t", __FUNCTION__, "\t", __LINE__, "\t", __VA_ARGS__)
+#define LOG_CORE_ERROR(msg, ...) ::Drop::PrintVarArgs(msg, __FILE__, "\t", __FUNCTION__, "\t", __LINE__, "\t", __VA_ARGS__)
+//#define LOG_CORE_ERROR(...)    ::Drop::Log::GetCoreLogger()->error(__FILE__, "\t", __FUNCTION__, "\t", __LINE__, "\t", __VA_ARGS__)
 #define LOG_CORE_FATAL(...)    ::Drop::Log::GetCoreLogger()->fatal(__FILE__, "\t", __FUNCTION__, "\t", __LINE__, "\t", __VA_ARGS__)
 
 // Client log macros

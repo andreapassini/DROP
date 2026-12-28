@@ -57,7 +57,7 @@ namespace Drop
 		static GameEngine* GetInstance();
 
 		float GetTime();
-		static int LoadTexture(const char* path);
+		static uint32_t LoadTexture(const char* path);
 
 		inline const bool IsDrawDebug() const { return m_DrawDebug;  }
 		inline void SetDrawDebug(bool debug) { m_DrawDebug = debug; }

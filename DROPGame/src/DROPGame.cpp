@@ -97,7 +97,7 @@ public:
         LOG_TRACE("GetExecutableDir: " + GetExecutableDir());
         LOG_TRACE("GetExecutablePath: " + GetExecutablePath());
         LOG_TRACE("GetRelativeProjectPath: " + GetRelativeProjectPath());
-   /*             
+                
 #pragma region Assets
         gameEngine->m_Models.emplace_back(GetFullPath("\\models\\cube.obj"));
         gameEngine->m_Models.emplace_back(GetFullPath("\\models\\sphere.obj"));
@@ -157,7 +157,7 @@ public:
             material.shaderID = ILLUMINATION_GGX_SHADER;
             gameEngine->m_Materials.push_back(material);
         }
-#pragma endregion*/
+#pragma endregion
 
         gameEngine->g_activeScene->ecs.RegisterComponent<Tag>();
         gameEngine->g_activeScene->ecs.RegisterComponent<TransformComponent>();

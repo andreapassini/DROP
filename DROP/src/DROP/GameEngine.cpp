@@ -362,12 +362,13 @@ namespace Drop
 		g_GameEngineRunning = false;
 	}
 
-	int GameEngine::LoadTexture(const char* path)
+	// @TODO_Andrea Fix load texture with platform specific implementation
+	uint32_t GameEngine::LoadTexture(const char* path)
 	{
 		LOG_CORE_TRACE(path);
+		uint32_t textureImage = 0;
 
-		GLuint textureImage = 0;
-		int w, h, channels;
+		int32_t w, h, channels;
 		unsigned char* image;
 		//image = stbi_load(path, &w, &h, &channels, STBI_rgb);
 		//image = stbi_load(path, &w, &h, &channels, STBI_rgb_alpha);
@@ -381,6 +382,9 @@ namespace Drop
 
 		if (image == nullptr)
 			LOG_CORE_ERROR("Failed to load texture: {0}", path);
+
+#ifdef DROP_VULKAN
+#elif DROP_OPENGL
 
 		glGenTextures(1, &textureImage);
 		glBindTexture(GL_TEXTURE_2D, textureImage);
@@ -403,6 +407,7 @@ namespace Drop
 
 		// we set the binding to 0 once we have finished
 		glBindTexture(GL_TEXTURE_2D, 0);
+#endif DROP GFX API
 
 		return textureImage;
 	}

@@ -1,6 +1,7 @@
-
-#include "Log.h"
 #include "Window.h"
+
+#include <iostream>
+#include "Log.h"
 
 #ifdef DROP_VULKAN
 // To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
@@ -27,7 +28,9 @@ namespace Drop
 
 	static void GLFWErrorCallback(int error, const char* description)
 	{
-		LOG_CORE_ERROR("GLFW Error ({0}): {1}", error, description);
+		//LOG_CORE_ERROR("GLFW Error ({0}): {1}", error, description);
+		std::cout << "[DROP] GLFW ERROR: " << "\n\t" __FILE__ << "\t" << __FUNCTION__ << "\t" << __LINE__ << "\n\t" << "GLFW Error " << error << ": " << description << std::endl;
+			// __FILE__, "\t", __FUNCTION__, "\t", __LINE__, "\t",
 	}
 
 	Window* Window::Create(const WindowProps& props)

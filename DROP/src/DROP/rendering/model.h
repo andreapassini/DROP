@@ -80,14 +80,15 @@ public:
     // model rendering: calls rendering methods of each instance of Mesh class in the vector
     void Draw() const
     {
-        for(GLuint i = 0; i < this->meshes.size(); i++)
+        for(int32_t i = 0; i < this->meshes.size(); i++)
             this->meshes[i].Draw();
     }
 
-    GLint GetNumVertices() {
-        GLint outSize = 0;
-        for (GLuint i = 0; i < this->meshes.size(); i++)
+    int32_t GetNumVertices() {
+        int32_t outSize = 0;
+        for (int32_t i = 0; i < this->meshes.size(); i++) {
             outSize += this->meshes[i].vertices.size();
+        }
 
         return outSize;
     }
@@ -124,7 +125,7 @@ private:
     void processNode(aiNode* node, const aiScene* scene)
     {
         // we process each mesh inside the current node
-        for(GLuint i = 0; i < node->mNumMeshes; i++)
+        for(uint32_t i = 0; i < node->mNumMeshes; i++)
         {
             // the "node" object contains only the indices to objects in the scene
             // "Scene" contains all the data. Class node is used only to point to one or more mesh inside the scene and to maintain informations on relations between gameObjects
@@ -137,7 +138,7 @@ private:
             this->meshes.emplace_back(processMesh(mesh));
         }
         // we then recursively process each of the children gameObjects
-        for(GLuint i = 0; i < node->mNumChildren; i++)
+        for(uint32_t i = 0; i < node->mNumChildren; i++)
         {
             this->processNode(node->mChildren[i], scene);
         }
@@ -152,9 +153,9 @@ private:
     {
         // data structures for vertices and indices of vertices (for faces)
         vector<Vertex> vertices;
-        vector<GLuint> indices;
+        vector<uint32_t> indices;
 
-        for(GLuint i = 0; i < mesh->mNumVertices; i++)
+        for(uint32_t i = 0; i < mesh->mNumVertices; i++)
         {
             Vertex vertex;
             // the vector data type used by Assimp is different than the GLM vector needed to allocate the OpenGL buffers
@@ -201,10 +202,10 @@ private:
         }
 
         // for each face of the mesh, we retrieve the indices of its vertices , and we store them in a vector data structure
-        for(GLuint i = 0; i < mesh->mNumFaces; i++)
+        for(uint32_t i = 0; i < mesh->mNumFaces; i++)
         {
             aiFace* face = &mesh->mFaces[i];
-             for(GLuint j = 0; j < face->mNumIndices; j++)
+             for(uint32_t j = 0; j < face->mNumIndices; j++)
                  indices.emplace_back(face->mIndices[j]);
 
         }

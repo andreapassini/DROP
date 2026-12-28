@@ -30,7 +30,10 @@ using namespace std;
 
 // Std. Includes
 #include <vector>
+#ifdef DROP_VULKAN
+#elif DROP_OPENGL
 #include "../dependencies/GLAD/include/GLAD/glad.h"
+#endif DROP GFX API
 //#include <GLAD/glad.h>
 
 // data structure for vertices
@@ -47,6 +50,97 @@ struct Vertex {
     glm::vec3 Bitangent;
 };
 
+#ifdef DROP_VULKAN
+// @TODO_Andrea refactor this c++ bullshit
+class Mesh {
+public:
+    // data structures for vertices, and indices of vertices (for faces)
+    vector<Vertex> vertices;
+    vector<uint32_t> indices;
+
+    // We want Mesh to be a move-only class. We delete copy constructor and copy assignment
+    // see:
+    // https://docs.microsoft.com/en-us/cpp/cpp/constructors-cpp?view=vs-2019
+    // https://en.cppreference.com/w/cpp/language/copy_constructor
+    // https://en.cppreference.com/w/cpp/language/copy_assignment
+    // https://www.geeksforgeeks.org/preventing-object-copy-in-cpp-3-different-ways/
+    // Section 4.6 of the "A Tour in C++" book
+    Mesh(const Mesh& copy) = delete; //disallow copy
+    Mesh& operator=(const Mesh&) = delete;
+
+    // Constructor
+    // We use initializer list and std::move in order to avoid a copy of the arguments
+    // This constructor empties the source vectors (vertices and indices)
+    Mesh(vector<Vertex>& vertices, vector<uint32_t>& indices) noexcept
+        : vertices(std::move(vertices)), indices(std::move(indices))
+    {
+        this->setupMesh();
+    }
+
+    // We implement a user-defined move constructor and move assignment
+    // see:
+    // https://docs.microsoft.com/en-us/cpp/cpp/move-constructors-and-move-assignment-operators-cpp?view=vs-2019
+    // https://en.cppreference.com/w/cpp/language/move_constructor
+    // https://en.cppreference.com/w/cpp/language/move_assignment
+    // https://www.learncpp.com/cpp-tutorial/15-1-intro-to-smart-pointers-move-semantics/
+    // https://www.learncpp.com/cpp-tutorial/15-3-move-constructors-and-move-assignment/
+    // Section 4.6 of the "A Tour in C++" book
+
+    // Move constructor
+    // The source object of a move constructor is not expected to be valid after the move.
+    // In our case it will no longer imply ownership of the GPU resources and its vectors will be empty.
+    Mesh(Mesh&& move) noexcept
+        // Calls move for both vectors, which internally consists of a simple pointer swap between the new instance and the source one.
+        : vertices(std::move(move.vertices)), indices(std::move(move.indices))
+    {
+
+    }
+
+    // Move assignment
+    Mesh& operator=(Mesh&& move) noexcept
+    {
+        // calls the function which will delete (if needed) the GPU resources for this instance
+        freeGPUresources();
+
+        return *this;
+    }
+
+    // destructor
+    ~Mesh() noexcept
+    {
+        // calls the function which will delete (if needed) the GPU resources
+        freeGPUresources();
+    }
+
+    //////////////////////////////////////////
+
+    // rendering of mesh
+    void Draw() const
+    {
+
+    }
+
+private:
+
+    //////////////////////////////////////////
+    // buffer objects\arrays are initialized
+    // a brief description of their role and how they are binded can be found at:
+    // https://learnopengl.com/#!Getting-started/Hello-Triangle
+    // (in different parts of the page), or here:
+    // http://www.informit.com/articles/article.aspx?p=1377833&seqNum=8
+    void setupMesh()
+    {
+
+    }
+
+    //////////////////////////////////////////
+
+    void freeGPUresources()
+    {
+
+    }
+};
+#elif DROP_OPENGL
 /////////////////// MESH class ///////////////////////
 class Mesh {
 public:
@@ -203,3 +297,4 @@ private:
         }
     }
 };
+#endif

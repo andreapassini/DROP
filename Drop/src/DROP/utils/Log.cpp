@@ -18,4 +18,10 @@ namespace Drop
 		s_ClientLogger->set_level(spdlog::level::trace);
 	}
 
+	void PrintVarArgs(const char* msg, ...) {
+		va_list args;
+		va_start(args, msg);
+		vprintf(msg, args);
+		va_end(args);
+	}
 }
