@@ -120,7 +120,6 @@ struct SceneContext {
     std::vector<Material>* materials;
     std::vector<TextureID>* textuers;
 #else
-    AssetContext assContext;
 
     // cpu resources
     std::vector<Mesh> meshes;

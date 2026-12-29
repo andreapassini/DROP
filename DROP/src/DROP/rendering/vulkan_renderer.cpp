@@ -1608,8 +1608,6 @@ bool VulkanRenderer::CreateImage(
     , uint32_t outImageId
     , GPUBuffer* outGPUBuffer
 ) {
-    outImageId = UINT32_MAX; // 
-
     // create vk image and allocation
     VkFormat imageFormat = VK_FORMAT_R8G8B8A8_SRGB;
     VkImageCreateInfo imageInfo{};
@@ -1709,19 +1707,19 @@ bool VulkanRenderer::CreateImage(
 
     // create staging buffer in RAM and issue record copy operation
     const size_t byteSize = inWidth * inHeight * inChannels;
-    GPUBuffer stageBuff{};
+    //GPUBuffer stageBuff{};
     CreateBuffer(
         rendererContext
         , VK_BUFFER_USAGE_TRANSFER_SRC_BIT
         , byteSize
         , true
         , VMA_MEMORY_USAGE_AUTO_PREFER_HOST // System RAM
-        , &stageBuff
+        , outGPUBuffer
     );
 
     MapCopyBufferData(
         rendererContext
-        , stageBuff
+        , *outGPUBuffer
         , 0
         , imageData
         , byteSize
@@ -1745,7 +1743,7 @@ bool VulkanRenderer::CreateImage(
     // gpu has special hardware for byte reordering technique (swizzling)
     vkCmdCopyBufferToImage(
         commandBuffer
-        , stageBuff.vkBuffer // source of copy operations
+        , outGPUBuffer->vkBuffer // source of copy operations
         , gpuImage.image // destination
         , VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL 
         , 1
@@ -1778,12 +1776,11 @@ bool VulkanRenderer::CreateImage(
     vkCmdPipelineBarrier2(commandBuffer, &shaderReadDepInfo);
 
     sceneContext.images.push_back(gpuImage);
-    const uint32_t imageId = sceneContext.images.size(); // to create a unique id (util we remove elements)
+    outImageId = sceneContext.images.size(); // to create a unique id (util we remove elements)
 
-    uint32_t outImageId = imageId;
-    GPUBuffer* outGPUBuffer = &stageBuff;
+    //outGPUBuffer; // already filled with data
 
-    return;
+    return true;
     
     //return { imageId, stageBuff };
     /*
@@ -2114,7 +2111,7 @@ std::vector<uint32_t> VulkanRenderer::LoadSamplers(
         }
         else
         {
-            samplerIds.push_back(sampler);
+            sceneContext.samplers.push_back(sampler);
             samplerIds[i] = sceneContext.samplers.size();
         }
     }
@@ -2122,7 +2119,7 @@ std::vector<uint32_t> VulkanRenderer::LoadSamplers(
     return samplerIds;
 }
 
-std::vector<uint32_t> VulkanRenderer::LoadSamplers(
+std::vector<uint32_t> VulkanRenderer::LoadTextures(
     RendererContext& rendererContext
     , SceneContext& sceneContext
     , const tg3_model& model
@@ -2141,9 +2138,7 @@ std::vector<uint32_t> VulkanRenderer::LoadSamplers(
         texture.imageId = imageIds[tex.source];
         texture.samplerId = samplerIds[tex.sampler];
 
-        sceneContext.textures.push_back(
-            texture
-        );
+        sceneContext.textures.push_back(texture);
         textureIds[i] = sceneContext.textures.size();
     }
 
@@ -2291,12 +2286,17 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                 mesh.subMeshes[s].indexStart = sceneContext.idxOffset;
                 mesh.subMeshes[s].indexCount = accessor->count;
 
+                // GLTF can use u32 an u16
                 if (accessor->component_type == TG3_COMPONENT_TYPE_UNSIGNED_INT)
                 {
                     const uint32_t* buffData = reinterpret_cast<const uint32_t*>(
                         buffer->data.data + bufferView->byte_offset + accessor->byte_offset
                     );
-                    memcpy(&sceneContext.indices[sceneContext.idxOffset], buffData, accessor->count * sizeof(uint32_t));
+                    memcpy(
+                        &sceneContext.indices[sceneContext.idxOffset]
+                        , buffData
+                        , accessor->count * sizeof(uint32_t)
+                    );
                 }
                 else if (accessor->component_type == TG3_COMPONENT_TYPE_UNSIGNED_SHORT)
                 {
@@ -2308,14 +2308,15 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                         sceneContext.indices[sceneContext.idxOffset + idx] = static_cast<uint32_t>(buffData[idx]);
                     }
                 }
+
                 sceneContext.idxOffset += mesh.subMeshes[s].indexCount;
             }
         }
         sceneContext.meshes.push_back(std::move(mesh));
-        meshIds[i] = sceneContext.meshes.size();
+        meshIds[i] = sceneContext.meshes.size(); // size after push id
     }
-    return meshIds;
 
+    return meshIds;
 }
 
 
@@ -2390,7 +2391,7 @@ void VulkanRenderer::LoadGltf(
         , samplerIds
     ); 
     // materials reference textureIds
-    std::vector<uint32_t> materialIfs = LoadMaterials(
+    std::vector<uint32_t> materialIds = LoadMaterials(
         rendererContext
         , sceneContext
         , model
@@ -2398,7 +2399,9 @@ void VulkanRenderer::LoadGltf(
     ); 
     // meshes/submeshes reference materials
     std::vector<uint32_t> meshIds = LoadMeshes(
-        model
+        rendererContext
+        , sceneContext
+        , model
         , materialIds
     ); 
 
@@ -2409,19 +2412,27 @@ void VulkanRenderer::LoadGltf(
     // iterate over the scene's roots nodes, attach to existing root node (if present)
     for (int i = 0; i < scene->nodes_count; ++i)
     {
-        uint32_t nodeId = importNode(m_nodeWorld, model, scene->nodes[i], 0, m_lastRootNodeId, meshIds);
-        if (!m_rootNodeId) // first root node
+        uint32_t nodeId = ImportNode(
+            sceneContext.nodeWorld
+            , model
+            , scene->nodes[i]
+            , 0
+            , sceneContext.lastRootNodeId
+            , meshIds
+        );
+
+        if (!sceneContext.rootNodeId) // first root node
         {
-            m_rootNodeId = nodeId;
-            m_lastRootNodeId = nodeId;
+            sceneContext.rootNodeId = nodeId;
+            sceneContext.lastRootNodeId = nodeId;
         }
         else // subsequent root nodes, link to previous root node
         {
-            m_lastRootNodeId = nodeId;
+            sceneContext.lastRootNodeId = nodeId;
         }
     }
     tg3_model_free(&model);
-    std::cout <<"GLTF Loading Successful\n\n");
+    std::cout << "GLTF Loading Successful\n\n" << std::endl;
 };
 
 // Asset and API-GPU Data stuff

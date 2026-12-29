@@ -49,8 +49,8 @@ namespace Drop
     {
         void Init(
             GLFWwindow* window
-            , RendererContext& rendererContext
             , SceneContext& sceneContext
+            , RendererContext& rendererContext
         );
         
         void Render(

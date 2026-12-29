@@ -43,7 +43,7 @@ public:
     vector<Mesh> meshes;
 
 
-}
+};
 
 #else // assimp version
 // Assimp includes
