@@ -68,6 +68,39 @@ Vulkan was designed to minimize driver overhead. While that can result in better
 
 Validation layers can be enabled in code, but the easier option is to enable the layers via the Vulkan Configurator GUI provided by the Vulkan SDK. Once they're enabled, any improper use of the API will be logged to the command line window of our application.
 
+## Textures and Samplers
+
+(image from https://www.youtube.com/watch?v=G5EECLl0CSE)
+
+A sampler is needed for getting the texture data given some normalized coordinates in UV space (0..1).
+
+### Wrapping
+
+Describe the behavior if we are sampling UV outside the (0..1) values.
+It can be specified for each U, V, W (if 3D Texture) dimensions.
+
+- **Repeating**: simply repeats the values
+- **Mirrored Repeating**: repeats in an alternating mirror fashion
+- **Clamp**: clamps the values to the last texel of the edge
+- **Clamp to Border Color**: set a custom color and have the border generated
+
+
+### filters
+
+- **Min Filter**: used if camera is far and we need to scale down the texture
+- **Mag Filter**: used if camera is near and we need to scale up the texture 
+
+they can be:
+
+- **Nearest Neighbor**: snap to the nearest texel
+- **Linear**: look at the 4 neighbors and perform a learp (**LINEAR INTERPOLATION**) along each axes, using the proximity of texel as weight
+- **Cubic**: look at the 4 neighbors and perform a **CUBIC INTERPOLATION** along each axes, using the proximity of texel as weight
+
+
+## Scene with GLTF
+
+- Tiny GLTF (https://github.com/syoyo/tinygltf)
+
 # Scene Graph
 
 Implementing the scene graph using a tree.
@@ -147,8 +180,3 @@ The map requested are forwarded to the Asset Thread that will read the specific 
 ![TerrainGridDisplacement](https://github.com/user-attachments/assets/f320c1d3-25e6-4a63-8aa1-07c8f2d6b83b)
 
 ![GridCalculation](https://github.com/user-attachments/assets/b0d2b53a-fe8f-4d2a-aaa3-417033fce857)
-
-# Vulkan
-
-
-- Tiny GLTF (https://github.com/syoyo/tinygltf)
