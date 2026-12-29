@@ -165,6 +165,7 @@ namespace Drop
 		//g_activeScene->ecs.RegisterSingletonComponent<RendererContext>(arena);
 
 		RendererContext* renderContext = &g_activeScene->ecs.GetSingletonComponent<RendererContext>();
+		SceneContext* sceneContext = &g_activeScene->ecs.GetSingletonComponent<SceneContext>();
 
 		renderContext->backFaceCulling = false;
 
@@ -177,6 +178,7 @@ namespace Drop
 
 		Renderer::Init(
 			(GLFWwindow*)m_ActiveWindowHandle->GetNativeWindow()
+			, *sceneContext
 			, *renderContext
 		);
 
@@ -211,10 +213,14 @@ namespace Drop
 
 		sceneContext.lightDir = m_Game->m_LightDir;
 		sceneContext.lightSpaceMatrix = m_Game->m_lightSpaceMatrix;
-		
+
+#ifdef DROP_GLTF
+#else
 		sceneContext.models = &m_Models;
 		sceneContext.materials = &m_Materials;
 		sceneContext.textuers = &m_TextureIds;
+#endif // DROP_GLTF
+
 		sceneContext.wireframe = m_Game->m_Wireframe;
 		sceneContext.time = 0.0f;
 	
