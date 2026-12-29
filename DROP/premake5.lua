@@ -11,6 +11,7 @@ project "Drop"
    { 
       "src/**.h"
       , "src/**.cpp"
+      -- , "src/**.c"
 
       , "dependencies/stb_image/**.h"
 		, "dependencies/stb_image/**.cpp"
@@ -28,6 +29,7 @@ project "Drop"
       , "VK_NO_PROTOTYPES"
       , "VK_KHR_surface"
       -- , "VOLK_IMPLEMENTATION" -- https://vulkan.lunarg.com/doc/sdk/1.4.370.0/windows/volk.html
+      , "DROP_GLTF"
 	}
 
 
@@ -90,7 +92,7 @@ project "Drop"
 
    filter "system:windows"
       systemversion "latest"
-      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN" }
+      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN", "DROP_GLTF" }
 
    filter "configurations:Debug"
       defines { "DROP_DEBUG" }

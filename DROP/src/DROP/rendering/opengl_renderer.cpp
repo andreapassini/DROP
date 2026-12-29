@@ -1,4 +1,4 @@
-#ifdef OPENGL
+#ifdef DROP_OPENGL
 
 #include "renderer.h"
 
