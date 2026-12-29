@@ -102,6 +102,33 @@ Modes:
 - **Nearest Neighbor**: snap to the nearest mip map level
 - **Linear**: interpolate between the 2 mip map levels
 
+### Bindless Texture
+
+Instead of binding each texture and sample to a specific shader
+we allow every shaders to reach into the buffer via id,
+this allows for less GPU driver calls for bindings 
+
+## Shaders
+
+### Textures Samplers and Binding
+
+#### Descriptor
+
+#### Descriptor Set
+
+## Mesh
+
+### Vertext Pulling
+
+Instead of biding each mesh to a Vertext Buffer and IndexBuffer
+we create a big buffer for every vertext and one for every index.
+In the fragment shader we use vertext pulling technique 
+where we can access directly the 2 (vertex and index) big buffers.
+skipping the vertex input assembly stage.
+
+This is available depending on the vulkan extension.
+
+
 ## Scene with GLTF
 
 - Tiny GLTF (https://github.com/syoyo/tinygltf)

@@ -2319,6 +2319,77 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
     return meshIds;
 }
 
+// Recursive call beware
+uint32_t VulkanRenderer::ImportNode(
+    NodeWorld& nodeWorld
+    , const tg3_model& model
+    , int32_t nodeIndex
+    , uint32_t parentId
+    , uint32_t prevSiblingId
+    , std::vector<uint32_t>& meshIds
+) {
+    const tg3_node& tg3Node = model.nodes[nodeIndex];
+
+    auto [node, nodeId] = nodeWorld.createNode();
+    node.parentId = parentId;
+
+    if (tg3Node.has_matrix)
+    {
+        glm::mat4 transform(1);
+        float* transformPtr = glm::value_ptr(transform);
+        for (int i = 0; i < 16; ++i)
+        {
+            transformPtr[i] = static_cast<float>(tg3Node.matrix[i]);
+        }
+        node.setTransform(transform);
+    }
+    else
+    {
+        glm::vec3 translation(tg3Node.translation[0], tg3Node.translation[1], tg3Node.translation[2]);
+        // GLTF quaternion x, y, z, w -> glm w, x, y, z
+        glm::quat rotation(tg3Node.rotation[3], tg3Node.rotation[0], tg3Node.rotation[1], tg3Node.rotation[2]);
+        glm::vec3 scale(tg3Node.scale[0], tg3Node.scale[1], tg3Node.scale[2]);
+
+        node.setTranslation(translation);
+        node.setRotation(rotation);
+        node.setScale(scale);
+    }
+
+    if (tg3Node.mesh != -1)
+    {
+        node.meshId = meshIds[tg3Node.mesh];
+    }
+
+    if (prevSiblingId)
+    {
+        nodeWorld.getNode(prevSiblingId).nextSiblingId = nodeId;
+    }
+
+    // iterate through child nodes
+    uint32_t lastChildId = 0;
+    for (int i = 0; i < tg3Node.children_count; ++i)
+    {
+        int32_t childIndex = tg3Node.children[i];
+        lastChildId = ImportNode(
+            nodeWorld
+            , model
+            , childIndex
+            , nodeId
+            , lastChildId
+            , meshIds
+        );
+
+        // set parent's first child id field
+        if (!node.firstChildId)
+        {
+            node.firstChildId = lastChildId;
+        }
+    }
+
+    return nodeId;
+}
+
+
 
 
 void VulkanRenderer::LoadGltf(
@@ -2407,7 +2478,8 @@ void VulkanRenderer::LoadGltf(
 
     // import scene nodes
     const tg3_scene* scene = &model.scenes[model.default_scene != -1
-        ? model.default_scene : 0];
+        ? model.default_scene 
+        : 0];
 
     // iterate over the scene's roots nodes, attach to existing root node (if present)
     for (int i = 0; i < scene->nodes_count; ++i)
@@ -2449,6 +2521,10 @@ bool VulkanRenderer::InitAssetsData(
     sceneContext.vertices.resize(totalVerts);
     sceneContext.indices.resize(totalIndices);
 
+    // setup specific scene limit
+    sceneContext.nodeWorld.initialize(1024);
+    sceneContext.nodeRenderStack.reserve(128);
+
     // fallback 1x1 white texture base color texture (0-index in tex array)
     uint32_t whitePixelData = 0xFFFFFFFF; // RGBA
     Image whitePixel{};
@@ -2461,7 +2537,7 @@ bool VulkanRenderer::InitAssetsData(
         rendererContext
     );
 
-    sceneContext.assContext.whiteImageId = UINT32_MAX;
+    sceneContext.whiteImageId = UINT32_MAX;
     GPUBuffer whiteStagingBuffer;
 
     bool bImageCreated = CreateImage(
@@ -2472,7 +2548,7 @@ bool VulkanRenderer::InitAssetsData(
         , whitePixel.width
         , whitePixel.height
         , 4
-        , sceneContext.assContext.whiteImageId
+        , sceneContext.whiteImageId
         , &whiteStagingBuffer
     );
 
@@ -2524,7 +2600,7 @@ bool VulkanRenderer::InitAssetsData(
 
     {
         Texture texture{};
-        texture.imageId = sceneContext.assContext.whiteImageId;
+        texture.imageId = sceneContext.whiteImageId;
         texture.samplerId = whiteSamplerId;
 
         sceneContext.textures.push_back(texture);    
@@ -2533,7 +2609,7 @@ bool VulkanRenderer::InitAssetsData(
     //std::string gltfPath = "D:/glTF-Sample-Models/2.0/VC/glTF/VC.gltf";
     //gltfPath = "";
     //loadGltf("D:\\glTF-Sample-Models\\2.0\\DamagedHelmet\\glTF\\DamagedHelmet.gltf");
-    LoadGltf("D:/glTF-Sample-Models/2.0/Sponza/glTF/Sponza.gltf");
+    LoadGltf("C:\\Andrea\\CODE\\DROP\\models\\sydney_sprint\\scene.gltf");
     //loadGltf("D:/gltf Models/barn/scene.gltf");
     //loadGltf("S:/projects/boiler-3d/data/littlest_tokyo/glTF/littlest_tokyo.gltf");
     //loadGltf("D:/gltf Models/mario_kart_8_deluxe_-_los_angeles_laps_tour/scene.gltf");
@@ -2543,7 +2619,7 @@ bool VulkanRenderer::InitAssetsData(
     //root.setScale(glm::vec3(0.01, 0.01, 0.01));
     //root.setTranslation(glm::vec3(0, 1, 0));
 
-    // staging buffers for geo data
+    // staging buffers for geometry data
     GPUBuffer vertexBufferStage{};
     CreateBuffer(
         rendererContext
@@ -2553,7 +2629,6 @@ bool VulkanRenderer::InitAssetsData(
         , VMA_MEMORY_USAGE_AUTO
         , &vertexBufferStage
     );
-
     if (!vertexBufferStage.vkBuffer)
     {
         //assert(0 && "Error creating vertex staging buffer");
@@ -2580,6 +2655,9 @@ bool VulkanRenderer::InitAssetsData(
     GPUBuffer vertexBuffer{};
     CreateBuffer(
         rendererContext
+        // to be used in vertex shader, vertext pulling
+        // skipping the vertex input assembly stage
+        // if no Vertext Pulling use VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
         , VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         , vertexBufferBytes
         , false
@@ -2591,20 +2669,23 @@ bool VulkanRenderer::InitAssetsData(
         assert(0 && "Error creating vertex buffer");
         return false;
     }
-
     sceneContext.vertexBufferId = AddBuffer(
         rendererContext
         , sceneContext
         , vertexBuffer
     );
 
-    MapCopyBufferData(
+    const bool bMappedVertexCopyBuffer = MapCopyBufferData(
         rendererContext
         , vertexBufferStage
         , 0
         , sceneContext.vertices.data()
         , vertexBufferBytes
     );
+    if (!bMappedVertexCopyBuffer) {
+        assert(0 && "!bMappedVertexCopyBuffer");
+        return false;
+    }
 
     GPUBuffer indexBuffer{};
     CreateBuffer(
@@ -2709,7 +2790,11 @@ bool VulkanRenderer::InitAssetsData(
         return false;
     }
 
-    sceneContext.matBufferId = addBuffer(matBuffer);
+    sceneContext.matBufferId = AddBuffer(
+        rendererContext
+        , sceneContext
+        , matBuffer
+    );
 
     MapCopyBufferData(
         rendererContext
