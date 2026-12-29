@@ -3,6 +3,8 @@
 #include "renderer.h"
 
 #include <filesystem>
+#include <print>
+#include <ostream>
 
 // To use volk, you need to define VK_NO_PROTOTYPES before including vulkan.h
 #ifndef VK_NO_PROTOTYPES
@@ -21,6 +23,7 @@
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include "../../../dependencies/stb_img/include/stb_image/stb_image.h"
 
 #include "assert.h"
 #include "DROP/utils/camera.h"
@@ -38,6 +41,7 @@
 
 // https://www.youtube.com/watch?v=DC9FBRQKNck&t=363s (1.37)
 
+void showError(const char* msg) {assert(0 && msg);}
 
 namespace Drop {
 
@@ -82,6 +86,7 @@ std::string readTextFile(const std::string& filePath)
 
 void Renderer::Init(
     GLFWwindow* window
+    , SceneContext& sceneContext
     , RendererContext& rendererContext
 ) {
     // We are in Drop/Drop!!!
@@ -181,6 +186,12 @@ void Renderer::Init(
         return;
     }
     
+    InitAssetsData(
+        window
+        , rendererContext
+        , sceneContext
+    );
+
 }
 
 void Renderer::Render(
@@ -647,7 +658,7 @@ bool VulkanRenderer::FindPhysicalDevice(
     }
     if (!formatSupported)
     {
-        //showError("Requested swapchain format is not supported by the surface");
+        //assert(0 && "Requested swapchain format is not supported by the surface");
         assert(0 && "Requested swapchain format is not supported by the surface");
         return false;
     }
@@ -743,7 +754,7 @@ bool VulkanRenderer::CreateLogicalDevice(
         || !supportedFeatures13.synchronization2 
         || !supportedFeatures12.timelineSemaphore
     ) {
-        //showError("Physical device doesn't meet the feature requirements");
+        //assert(0 && "Physical device doesn't meet the feature requirements");
         assert(0 && "Physical device doesn't meet the feature requirements");
         return false;
     }
@@ -804,7 +815,7 @@ bool VulkanRenderer::CreateLogicalDevice(
 
     if (!rendererContext.vk.gfxQueue)
     {
-        //showError("Couldn't get the graphics queue");
+        //assert(0 && "Couldn't get the graphics queue");
         assert(0 && "!rendererContext.vk.gfxQueue");
         return false;
     }
@@ -855,7 +866,7 @@ bool VulkanRenderer::CreateSwapchain(
     );
     if (bPhysicalDeviceSurfaceCapabilitiesKHR != VK_SUCCESS)
     {
-        //showError("Couldn't get the surface capabilities");
+        //assert(0 && "Couldn't get the surface capabilities");
         assert(0 && "Couldn't get the surface capabilities");
         return false;
     }
@@ -890,7 +901,7 @@ bool VulkanRenderer::CreateSwapchain(
 
     if (bSwapchainKHR != VK_SUCCESS)
     {
-        //showError("Error creating swapchain");
+        //assert(0 && "Error creating swapchain");
         assert(0 && "Error creating swapchain");
         return false;
     }
@@ -935,7 +946,7 @@ bool VulkanRenderer::CreateSwapchain(
         );
         if (bImageView != VK_SUCCESS)
         {
-            //showError("Error creating swapchain image view");
+            //assert(0 && "Error creating swapchain image view");
             assert(0 && "Error creating swapchain image view");
             return false;
         }
@@ -958,7 +969,7 @@ bool VulkanRenderer::CreateSwapchain(
 
         if (bSemaphoreCreated != VK_SUCCESS)
         {
-            //showError("Error creating the render-complete semaphore");
+            //assert(0 && "Error creating the render-complete semaphore");
             assert(0 && "Error creating swapchain image view");
             return false;
         }
@@ -994,7 +1005,7 @@ bool VulkanRenderer::CreateSwapchain(
 
     if (bImageCreated != VK_SUCCESS)
     {
-        //showError("Error allocating depth image");
+        //assert(0 && "Error allocating depth image");
         assert(0 && "Error allocating depth image");
         return false;
     }
@@ -1017,7 +1028,7 @@ bool VulkanRenderer::CreateSwapchain(
     );
     if (bDepthBufferImageCreated != VK_SUCCESS)
     {
-        //showError("Error creating depth image view");
+        //assert(0 && "Error creating depth image view");
         assert(0 && "Error creating depth image view");
         return false;
     }
@@ -1090,7 +1101,7 @@ VkShaderModule VulkanRenderer::CreateShaderModule(
     const std::string src = readTextFile(shaderPath);
     if (src.empty())
     {
-        //showError("Specified shader file doesn't exist: " + shaderPath);
+        //assert(0 && "Specified shader file doesn't exist: " + shaderPath);
         assert(0);
         return nullptr;
     }
@@ -1133,7 +1144,7 @@ VkShaderModule VulkanRenderer::CreateShaderModule(
     );
     if (bShaderModuleCreated != VK_SUCCESS)
     {
-        //showError("Error creating shader module");
+        //assert(0 && "Error creating shader module");
         assert(0 && "Error creating shader module");
         return nullptr;
     }
@@ -1190,7 +1201,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
         , &rendererContext.vk.pipelineLayout);
     if (bPipelineLayoutCreated != VK_SUCCESS)
     {
-        //showError("Unable to create the pipeline layout");
+        //assert(0 && "Unable to create the pipeline layout");
         assert(0 && "Unable to create the pipeline layout");
         return nullptr;
     }
@@ -1318,7 +1329,7 @@ bool VulkanRenderer::CreateGraphicsPipeline(
 
     if (bGraphicsPipelinesCreated != VK_SUCCESS)
     {
-        //showError("Error creating the pipeline");
+        //assert(0 && "Error creating the pipeline");
         assert(0 && "Error creating the pipeline");
         return nullptr;
     }
@@ -1350,7 +1361,7 @@ bool VulkanRenderer::CreateSyncResources(
 
     if (bSemaphore != VK_SUCCESS)
     {
-        //showError("Unable to create the timeline semaphore");
+        //assert(0 && "Unable to create the timeline semaphore");
         assert(0 && "Unable to create the timeline semaphore");
         return false;
     }
@@ -1370,7 +1381,7 @@ bool VulkanRenderer::CreateSyncResources(
         );
         if (bCurrentSemaphore != VK_SUCCESS)
         {
-            //showError("Error creating the per-frame image-acquire semaphore");
+            //assert(0 && "Error creating the per-frame image-acquire semaphore");
             assert(0 && "Error creating the per - frame image - acquire semaphore");
             return false;
         }
@@ -1403,7 +1414,7 @@ bool VulkanRenderer::CreateCommandBuffer(
 
         if (bCreatedCommandPool != VK_SUCCESS)
         {
-            //showError("Unable to create command buffer pool");
+            //assert(0 && "Unable to create command buffer pool");
             assert(0 && "Unable to create command buffer pool");
             return false;
         }
@@ -1423,13 +1434,1281 @@ bool VulkanRenderer::CreateCommandBuffer(
 
         if (bAllocatedCommandBuffers != VK_SUCCESS)
         {
-            //showError("Unable to allocate command buffer");
+            //assert(0 && "Unable to allocate command buffer");
             assert(0 && "Unable to allocate command buffer");
             return false;
         }
     }
     return true;
 
+}
+
+VkCommandBuffer VulkanRenderer::StartTransientCommandBuffer(
+    RendererContext& rendererContext
+) {
+    // allocate the transient command buffer
+    VkCommandBufferAllocateInfo cmdAllocInfo{};
+    cmdAllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cmdAllocInfo.commandPool = rendererContext.vk.commandPool;
+    cmdAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cmdAllocInfo.commandBufferCount = 1;
+
+    VkCommandBuffer commandBuffer = nullptr;
+    VkResult bAllocatedCommanBuffer = vkAllocateCommandBuffers(
+        rendererContext.vk.device
+        , &cmdAllocInfo
+        , &commandBuffer
+    );
+
+    if (bAllocatedCommanBuffer != VK_SUCCESS)
+    {
+        //assert(0 && "Unable to allocate command buffer");
+        assert(0 && "Unable to allocate command buffer");
+        return nullptr;
+    }
+
+    // begin the command buffer
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    VkResult bBeginCommandBuffer = vkBeginCommandBuffer(commandBuffer, &beginInfo);
+    if (bBeginCommandBuffer != VK_SUCCESS)
+    {
+        //assert(0 && "Unable to begin command buffer");
+        assert(0 && "Unable to begin command buffer");
+        vkFreeCommandBuffers(
+            rendererContext.vk.device
+            , rendererContext.vk.commandPool
+            , 1
+            , &commandBuffer
+        );
+        return nullptr;
+    }
+
+    return commandBuffer;
+}
+
+void VulkanRenderer::SubmitTransientCommandBuffer(
+    RendererContext& rendererContext
+    , VkCommandBuffer inCmdBuffToSubmit
+) {
+    // finilize recording for command buffer
+    vkEndCommandBuffer(inCmdBuffToSubmit);
+
+    // TODO: Submit on a transfer queue
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &inCmdBuffToSubmit;
+
+    vkQueueSubmit(rendererContext.vk.gfxQueue, 1, &submitInfo, nullptr);
+
+    // This is heavy sync, in game use something more seamless
+    vkQueueWaitIdle(rendererContext.vk.gfxQueue);
+    
+    vkFreeCommandBuffers(
+        rendererContext.vk.device
+        , rendererContext.vk.commandPool
+        , 1
+        , &inCmdBuffToSubmit
+    );
+}
+
+bool VulkanRenderer::CreateBuffer(
+    RendererContext& rendererContext
+    , VkBufferUsageFlags usage
+    , size_t byteSize
+    , bool mappable // map buffer an write sequentialy to it, set to 0 if NO CPU ACCESS
+    , VmaMemoryUsage memoryUsage // RAM: VMA_MEMORY_USAGE_AUTO_PREFER_HOST, Device local VRAM: VMA_MEMORY_USAGE_AUTO
+    // if mappable and Device local VRAM -> BAR memory (small cpu accessible VRAM)
+    // if not-mappable -> VRAM only buffer
+    , GPUBuffer* outGpuBuff
+) {
+    // create buffer and vma allocation
+    VkBufferCreateInfo buffInfo{};
+    buffInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffInfo.size = byteSize;
+    buffInfo.usage = usage;
+    buffInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE; // Only access by 1 queue
+
+    VmaAllocationCreateInfo allocInfo{};
+    allocInfo.flags = mappable ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT : 0u;
+    allocInfo.usage = memoryUsage;
+
+    VkResult bVmaBufferCreated = vmaCreateBuffer(
+        rendererContext.vk.vmaAllocator
+        , &buffInfo
+        , &allocInfo
+        , &outGpuBuff->vkBuffer
+        , &outGpuBuff->allocation
+        , nullptr
+    );
+
+    if (bVmaBufferCreated != VK_SUCCESS)
+    {
+        return false;
+    }
+
+    // BDA Send Device Pointer
+    if (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
+    {
+        VkBufferDeviceAddressInfo vertBdaInfo{};
+        vertBdaInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+        vertBdaInfo.buffer = outGpuBuff->vkBuffer;
+  
+        outGpuBuff->deviceAddress = vkGetBufferDeviceAddress(
+            rendererContext.vk.device
+            , &vertBdaInfo
+        );
+    }
+
+    return true;
+}
+
+// Copy from Stagin into VRAM
+bool VulkanRenderer::MapCopyBufferData(
+    RendererContext& rendererContext
+    , const GPUBuffer& buffer
+    , size_t bufferOffset
+    , void* data
+    , size_t byteSize
+) {
+    // map and write buffer data
+    void* buffPtr = nullptr;
+    VkResult MappedMemory = vmaMapMemory( // get the address of the memory
+        rendererContext.vk.vmaAllocator
+        , buffer.allocation
+        , &buffPtr
+    );
+    if (MappedMemory != VK_SUCCESS)
+    {
+        //assert(0 && "Unable to map buffer memory");
+        assert(0 && "Unable to map buffer memory");
+        return false;
+    }
+    std::memcpy(static_cast<char*>(buffPtr) + bufferOffset, data, byteSize);
+    vmaUnmapMemory(
+        rendererContext.vk.vmaAllocator
+        , buffer.allocation
+    );
+
+    return true;
+}
+
+
+bool VulkanRenderer::CreateImage(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , VkCommandBuffer commandBuffer
+    , unsigned char* imageData
+    , uint32_t inWidth
+    , uint32_t inHeight
+    , int32_t inChannels
+    , uint32_t outImageId
+    , GPUBuffer* outGPUBuffer
+) {
+    outImageId = UINT32_MAX; // 
+
+    // create vk image and allocation
+    VkFormat imageFormat = VK_FORMAT_R8G8B8A8_SRGB;
+    VkImageCreateInfo imageInfo{};
+    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    imageInfo.imageType = VK_IMAGE_TYPE_2D;
+    imageInfo.format = imageFormat;
+    VkExtent3D extent{};
+    extent.width = inWidth;
+    extent.height = inHeight;
+    extent.depth = 1;
+    imageInfo.extent = extent;
+    imageInfo.mipLevels = 1;
+    imageInfo.arrayLayers = 1;
+    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    // We had to create in undefined because vulkan requires undefined or pre-initialized
+    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+    VmaAllocationCreateInfo allocInfo{};
+    allocInfo.usage = VMA_MEMORY_USAGE_AUTO;
+
+    GPUImage gpuImage;
+    VkResult bImageCreated = vmaCreateImage(
+        rendererContext.vk.vmaAllocator
+        , &imageInfo
+        , &allocInfo
+        , &gpuImage.image
+        , &gpuImage.allocation
+        , nullptr
+    );
+    if (bImageCreated != VK_SUCCESS)
+    {
+        //assert(0 && "Error creating image");
+        assert(0 && "Error creating image");
+        return false;
+    }
+
+    // Shaders do not access directly into image, 
+    // we need to craete a view
+    VkImageViewCreateInfo imgViewInfo{};
+    imgViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    imgViewInfo.image = gpuImage.image;
+    imgViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    imgViewInfo.format = imageFormat;
+    VkImageSubresourceRange imageSubresourceRange{};
+    imageSubresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    imageSubresourceRange.levelCount = 1; // edit these 2 if more mip maps
+    imageSubresourceRange.layerCount = 1;
+    imgViewInfo.subresourceRange = imageSubresourceRange;
+    
+    VkResult bImageViewCreated = vkCreateImageView(
+        rendererContext.vk.device
+        , &imgViewInfo
+        , nullptr
+        , &gpuImage.imageView
+    );
+
+    if (bImageViewCreated != VK_SUCCESS)
+    {
+        //assert(0 && "Error creating image view");
+        assert(0 && "Error creating image view");
+        return false;
+    }
+
+    // transition the image to transfer-DST
+    VkImageMemoryBarrier2 transferBarrier{};
+    transferBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    transferBarrier.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+    transferBarrier.srcAccessMask = VK_ACCESS_2_NONE;
+    transferBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    transferBarrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    // We had to create in undefined because vulkan requires undefined or pre-initialized
+    // if set to pre-initialized the cpu will need to use the Resizable BAR (small region of VRAM) via PCIe
+    // it should be used for small amount of data
+    // And CPU will need linear tiling for writing but GPU prefer optimal for shader perf
+    transferBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; 
+    transferBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; // to write into vram an cleanup area of memory
+    transferBarrier.image = gpuImage.image;
+    VkImageSubresourceRange transferBarrierImageSubresourceRange{};
+    transferBarrierImageSubresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    transferBarrierImageSubresourceRange.baseMipLevel = 0;
+    transferBarrierImageSubresourceRange.levelCount = 1;
+    transferBarrierImageSubresourceRange.baseArrayLayer = 0;
+    transferBarrierImageSubresourceRange.layerCount = 1;
+    transferBarrier.subresourceRange = transferBarrierImageSubresourceRange;
+
+    VkDependencyInfo transferDepInfo{};
+    transferDepInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    transferDepInfo.imageMemoryBarrierCount = 1;
+    transferDepInfo.pImageMemoryBarriers = &transferBarrier;
+
+    vkCmdPipelineBarrier2(
+        commandBuffer
+        , &transferDepInfo
+    );
+
+    // create staging buffer in RAM and issue record copy operation
+    const size_t byteSize = inWidth * inHeight * inChannels;
+    GPUBuffer stageBuff{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+        , byteSize
+        , true
+        , VMA_MEMORY_USAGE_AUTO_PREFER_HOST // System RAM
+        , &stageBuff
+    );
+
+    MapCopyBufferData(
+        rendererContext
+        , stageBuff
+        , 0
+        , imageData
+        , byteSize
+    );
+
+    // Copy from Stagin into VRAM
+    VkBufferImageCopy buffImgCopy{};
+    VkImageSubresourceLayers buffImgCopyVkImageSubresourceLayers{};
+    buffImgCopyVkImageSubresourceLayers.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    buffImgCopyVkImageSubresourceLayers.mipLevel = 0;
+    buffImgCopyVkImageSubresourceLayers.baseArrayLayer = 0;
+    buffImgCopyVkImageSubresourceLayers.layerCount = 1;
+    buffImgCopy.imageSubresource = buffImgCopyVkImageSubresourceLayers;
+    VkExtent3D buffImgCopyVkExtent3D{};
+    buffImgCopyVkExtent3D.width = inWidth;
+    buffImgCopyVkExtent3D.height = inHeight;
+    buffImgCopyVkExtent3D.depth = 1;
+    buffImgCopy.imageExtent = buffImgCopyVkExtent3D;
+
+    // copy correctly the linear buffer data and match the bit layout
+    // gpu has special hardware for byte reordering technique (swizzling)
+    vkCmdCopyBufferToImage(
+        commandBuffer
+        , stageBuff.vkBuffer // source of copy operations
+        , gpuImage.image // destination
+        , VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL 
+        , 1
+        , &buffImgCopy
+    );
+
+    // transition image for shader read/sampling
+    VkImageMemoryBarrier2 shaderReadBarrier{};
+    shaderReadBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    shaderReadBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    shaderReadBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; // ensure any writes complete before layout transition
+    shaderReadBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    shaderReadBarrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+    shaderReadBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    shaderReadBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    shaderReadBarrier.image = gpuImage.image;
+    VkImageSubresourceRange shaderReadBarrierImageSubresourceRange{};
+    shaderReadBarrierImageSubresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    shaderReadBarrierImageSubresourceRange.baseMipLevel = 0;
+    shaderReadBarrierImageSubresourceRange.levelCount = 1;
+    shaderReadBarrierImageSubresourceRange.baseArrayLayer = 0;
+    shaderReadBarrierImageSubresourceRange.layerCount = 1;
+    shaderReadBarrier.subresourceRange = shaderReadBarrierImageSubresourceRange;
+
+    VkDependencyInfo shaderReadDepInfo{};
+    shaderReadDepInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    shaderReadDepInfo.imageMemoryBarrierCount = 1;
+    shaderReadDepInfo.pImageMemoryBarriers = &shaderReadBarrier;
+
+    vkCmdPipelineBarrier2(commandBuffer, &shaderReadDepInfo);
+
+    sceneContext.images.push_back(gpuImage);
+    const uint32_t imageId = sceneContext.images.size(); // to create a unique id (util we remove elements)
+
+    uint32_t outImageId = imageId;
+    GPUBuffer* outGPUBuffer = &stageBuff;
+
+    return;
+    
+    //return { imageId, stageBuff };
+    /*
+    // need different image usage for host to gpu copy
+    VmaAllocationCreateInfo allocInfo{ .usage = VMA_MEMORY_USAGE_CPU_TO_GPU };
+    GPUImage gpuImage;
+    if (vmaCreateImage(rendererContext.vk.vmaAllocator, &imageInfo, &allocInfo, &gpuImage.image, &gpuImage.allocation, nullptr) != VK_SUCCESS)
+    {
+        assert(0 && "Error creating image");
+        return { 0, GPUBuffer{} };
+    }
+
+    // ensure the image is in shader-read-optimal layout
+    VkHostImageLayoutTransitionInfo transition
+    {
+        .sType = VK_STRUCTURE_TYPE_HOST_IMAGE_LAYOUT_TRANSITION_INFO,
+        .image = texture.image,
+        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 }
+    };
+    if (!vkTransitionImageLayout(m_device, 1, &transition))
+    {
+        assert(0 && "Error transitioning GPU image");
+        return 0;
+    }
+    // copy the image data
+    VkMemoryToImageCopy memCopy
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_TO_IMAGE_COPY,
+        .pHostPointer = imageData,
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
+        .imageExtent = { .width = width, .height = height, .depth = 1 },
+    };
+    VkCopyMemoryToImageInfo copyInfo
+    {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_TO_IMAGE_COPY,
+        .dstImage = texture.image,
+        .dstImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .regionCount = 1,
+        .pRegions = &memCopy
+    };
+    if (vkCopyMemoryToImage(m_device, &copyInfo) != VK_SUCCESS)
+    {
+        assert(0 && "Error copying image data");
+        return 0;
+    }
+    */
+
+    return true;
+}
+
+uint32_t VulkanRenderer::AddBuffer(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const GPUBuffer& inGPUBuffer
+) {
+    sceneContext.buffers.push_back(inGPUBuffer);
+    uint32_t bufferId = sceneContext.buffers.size(); // same trick as image ids
+    return bufferId;
+};
+
+void VulkanRenderer::UpdateTextureDescriptors(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+) {
+    // create combined image & sampler descriptor writes for all textures
+    std::vector<VkDescriptorImageInfo> imageDescriptors;
+    imageDescriptors.reserve(sceneContext.textures.size());
+    for (const Texture& texture : sceneContext.textures)
+    {
+        VkDescriptorImageInfo descriptorImageInfo{};
+        descriptorImageInfo.sampler = sceneContext.samplers[texture.samplerId - 1];
+        descriptorImageInfo.imageView = sceneContext.images[texture.imageId - 1].imageView;
+        descriptorImageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        imageDescriptors.push_back(descriptorImageInfo);
+    }
+
+    VkWriteDescriptorSet descSetWrite{};
+    descSetWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descSetWrite.dstSet = sceneContext.globalDescSet;
+    descSetWrite.dstBinding = 0;
+    descSetWrite.dstArrayElement = 0;
+    descSetWrite.descriptorCount = static_cast<uint32_t>(imageDescriptors.size());
+    descSetWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    descSetWrite.pImageInfo = imageDescriptors.data();
+
+    vkUpdateDescriptorSets(
+        rendererContext.vk.device
+        , 1
+        , &descSetWrite
+        , 0
+        , nullptr
+    );
+};
+
+bool VulkanRenderer::CreateDescriptorSets(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+) {
+    std::array<VkDescriptorPoolSize, 1> poolSizes;
+    
+    {
+        VkDescriptorPoolSize descriptorPoolSize{};
+        descriptorPoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        descriptorPoolSize.descriptorCount = MaxTextures;
+        poolSizes[0] = descriptorPoolSize;
+    }
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+    poolInfo.maxSets = 1;
+    poolInfo.poolSizeCount = poolSizes.size();
+    poolInfo.pPoolSizes = poolSizes.data();
+
+    VkResult bDescPoolCreated = vkCreateDescriptorPool(
+        rendererContext.vk.device
+        , &poolInfo
+        , nullptr
+        , &sceneContext.descPool
+    );
+    if (bDescPoolCreated != VK_SUCCESS)
+    {
+        showError("Unable to create descriptor pool");
+        return false;
+    }
+
+    // global descriptor set
+    std::array<VkDescriptorSetLayoutBinding, 1> bindings;
+
+    {
+        VkDescriptorSetLayoutBinding descriptorSetLayoutBinding{};
+        descriptorSetLayoutBinding.binding = 0;
+        descriptorSetLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        descriptorSetLayoutBinding.descriptorCount = MaxTextures;
+        descriptorSetLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        bindings[0] = descriptorSetLayoutBinding;
+    }
+
+    std::array<VkDescriptorBindingFlags, 1> flags;
+    flags[0] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+
+    VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
+    flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+    flagsInfo.bindingCount = flags.size();
+    flagsInfo.pBindingFlags = flags.data();
+
+    VkDescriptorSetLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layoutInfo.pNext = &flagsInfo;
+    layoutInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+    layoutInfo.bindingCount = bindings.size();
+    layoutInfo.pBindings = bindings.data();
+
+    VkResult createDescriptorSetLayout = vkCreateDescriptorSetLayout(
+        rendererContext.vk.device
+        , &layoutInfo
+        , nullptr
+        , &sceneContext.globalDSLayout
+    );
+    if (createDescriptorSetLayout != VK_SUCCESS)
+    {
+        showError("Unable to create descriptor set layout");
+        return false;
+    }
+
+    // create the actual descriptor sets
+    VkDescriptorSetAllocateInfo descSetAllocInfo{};
+    descSetAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    descSetAllocInfo.descriptorPool = sceneContext.descPool;
+    descSetAllocInfo.descriptorSetCount = 1;
+    descSetAllocInfo.pSetLayouts = &sceneContext.globalDSLayout;
+
+    VkResult bAllocateDescriptorSets = vkAllocateDescriptorSets(
+        rendererContext.vk.device
+        , &descSetAllocInfo
+        , &sceneContext.globalDescSet
+    );
+    if (bAllocateDescriptorSets != VK_SUCCESS)
+    {
+        showError("Unable to allocate descriptor set");
+        return false;
+    }
+
+    return true;
+};
+
+// @TODO_Andrea this only works with 4 channels
+// first we should query the number of channels
+std::vector<Image> VulkanRenderer::LoadImages(
+    const tg3_model& model
+    , const std::filesystem::path& imageDir
+) {
+    std::vector<Image> images(model.images_count);
+    for (int i = 0; i < model.images_count; ++i)
+    {
+        Image& img = images[i];
+        std::filesystem::path imagePath = imageDir / model.images[i].uri.data;
+        std::cout << "Loading image" << i + 1 << "/" << model.images_count << ":" << model.images[i].uri.data << std::endl;
+        img.data = stbi_load(
+            imagePath.string().c_str()
+            , &img.width
+            , &img.height
+            , &img.channels
+            , 4
+        );
+
+        if (!img.data)
+        {
+            showError("Failed to load image");
+            printf("Failed to load image: %s", imagePath.string());
+        }
+    }
+
+    return images;
+}
+
+std::vector<uint32_t> VulkanRenderer::UploadImages(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const std::vector<Image>& images
+) {
+    VkCommandBuffer commandBuffer = StartTransientCommandBuffer(rendererContext);
+    std::vector<GPUBuffer> stagingBuffers;
+    stagingBuffers.reserve(images.size());
+
+    // upload images to GPU textures
+    std::vector<uint32_t> imageIds(images.size());
+    for (int i = 0; i < images.size(); ++i)
+    {
+        const Image& image = images[i];
+        if (image.data)
+        {
+            uint32_t imageId = 0;
+            GPUBuffer stagingTexBuffer;
+            CreateImage(
+                rendererContext
+                , sceneContext
+                , commandBuffer
+                , image.data
+                , image.width
+                , image.height
+                , 4
+                , imageId
+                , &stagingTexBuffer
+            );
+
+            imageIds[i] = imageId;
+            stagingBuffers.push_back(stagingTexBuffer);
+        }
+        else
+        {
+            imageIds[i] = sceneContext.whiteImageId; // fallback to white pixel texture
+        }
+    }
+
+    // submit and wait
+    SubmitTransientCommandBuffer(
+        rendererContext
+        , commandBuffer
+    ); 
+
+    // clean up the staging buffers
+    for (GPUBuffer& stageBuff : stagingBuffers)
+    {
+        vmaDestroyBuffer(
+            rendererContext.vk.vmaAllocator
+            , stageBuff.vkBuffer
+            , stageBuff.allocation
+        );
+    }
+
+    return imageIds;
+}
+
+std::vector<uint32_t> VulkanRenderer::LoadSamplers(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+) {
+    std::vector<uint32_t> samplerIds(model.samplers_count);
+    for (int i = 0; i < model.samplers_count; ++i)
+    {
+        const tg3_sampler& tg3Sampler = model.samplers[i];
+        static const std::unordered_map<int32_t, std::tuple<VkFilter, VkSamplerMipmapMode, float>> filterMap
+        {
+            { TG3_TEXTURE_FILTER_NEAREST, { VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, 0.25f } }, // Non mip map modes
+            // , need the 0.25 otherwise it will only use the mag filter. With 0.25 it uses mag and minification filter with only mip man level 0 
+            // since 0.25 -> (nearest) 0
+            { TG3_TEXTURE_FILTER_LINEAR, { VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, 0.25f } }, // Non mip map modes
+            { TG3_TEXTURE_FILTER_LINEAR_MIPMAP_LINEAR, { VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_LOD_CLAMP_NONE } },
+            { TG3_TEXTURE_FILTER_NEAREST_MIPMAP_NEAREST, { VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_LOD_CLAMP_NONE } },
+            { TG3_TEXTURE_FILTER_NEAREST_MIPMAP_LINEAR, { VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_LOD_CLAMP_NONE } },
+            { TG3_TEXTURE_FILTER_LINEAR_MIPMAP_NEAREST, { VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_LOD_CLAMP_NONE } }
+        };
+        static const std::unordered_map<int32_t, VkSamplerAddressMode> wrapMap
+        {
+            { TG3_TEXTURE_WRAP_REPEAT, VK_SAMPLER_ADDRESS_MODE_REPEAT },
+            { TG3_TEXTURE_WRAP_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE },
+            { TG3_TEXTURE_WRAP_MIRRORED_REPEAT, VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT }
+        };
+
+        VkSamplerCreateInfo samplerInfo{};
+        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        samplerInfo.magFilter = (tg3Sampler.mag_filter == -1) ? VK_FILTER_LINEAR : std::get<0>(filterMap.at(tg3Sampler.mag_filter)); // no filter
+        samplerInfo.minFilter = (tg3Sampler.min_filter == -1) ? VK_FILTER_LINEAR : std::get<0>(filterMap.at(tg3Sampler.min_filter));
+        samplerInfo.mipmapMode = (tg3Sampler.min_filter == -1) ? VK_SAMPLER_MIPMAP_MODE_LINEAR : std::get<1>(filterMap.at(tg3Sampler.min_filter));
+        samplerInfo.addressModeU = (tg3Sampler.wrap_s == -1) ? VK_SAMPLER_ADDRESS_MODE_REPEAT : wrapMap.at(tg3Sampler.wrap_s);
+        samplerInfo.addressModeV = (tg3Sampler.wrap_t == -1) ? VK_SAMPLER_ADDRESS_MODE_REPEAT : wrapMap.at(tg3Sampler.wrap_t);
+        samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; // we dont care about 3D textures yet
+        samplerInfo.compareEnable = VK_FALSE;
+        samplerInfo.minLod = 0.0f;
+        samplerInfo.maxLod = (tg3Sampler.min_filter == -1) ? VK_LOD_CLAMP_NONE : std::get<2>(filterMap.at(tg3Sampler.min_filter));
+
+        VkSampler sampler = nullptr;
+        VkResult bSamplerCreated = vkCreateSampler(
+            rendererContext.vk.device
+            , &samplerInfo
+            , nullptr
+            , &sampler
+        );
+
+        if (bSamplerCreated != VK_SUCCESS)
+        {
+            showError("Unable to create texture sampler");
+            samplerIds[i] = sceneContext.textures[0].samplerId; // fallback texture's sampler
+        }
+        else
+        {
+            samplerIds.push_back(sampler);
+            samplerIds[i] = sceneContext.samplers.size();
+        }
+    }
+
+    return samplerIds;
+}
+
+std::vector<uint32_t> VulkanRenderer::LoadSamplers(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& imageIds
+    , const std::vector<uint32_t>& samplerIds
+) {
+    assert(sceneContext.textures.size() + model.textures_count <= MaxTextures && "Exceeding max texture count");
+
+    // We are using the current gltf scene, so we can access the current lists with indecies
+    // not the global array
+    std::vector<uint32_t> textureIds(model.textures_count);
+    for (int i = 0; i < model.textures_count; ++i)
+    {
+        const tg3_texture& tex = model.textures[i];
+        Texture texture{};
+        texture.imageId = imageIds[tex.source];
+        texture.samplerId = samplerIds[tex.sampler];
+
+        sceneContext.textures.push_back(
+            texture
+        );
+        textureIds[i] = sceneContext.textures.size();
+    }
+
+    return textureIds;
+}
+
+std::vector<uint32_t> VulkanRenderer::LoadMaterials(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& textureIds
+) {
+    // We are using the current gltf scene, so we can access the current lists with indecies
+    // not the global array
+    std::vector<uint32_t> materialIds(model.materials_count);
+    for (int i = 0; i < model.materials_count; ++i)
+    {
+        const tg3_material* tg3mat = &model.materials[i];
+        Material material{};
+        material.baseColor = glm::vec4(
+            tg3mat->pbr_metallic_roughness.base_color_factor[0], // R
+            tg3mat->pbr_metallic_roughness.base_color_factor[1], // G
+            tg3mat->pbr_metallic_roughness.base_color_factor[2], // B
+            tg3mat->pbr_metallic_roughness.base_color_factor[3]  // A
+        );
+        /// calculate index to directly access the texture in shader
+        material.textureIndex = tg3mat->pbr_metallic_roughness.base_color_texture.index != -1
+            ? textureIds[tg3mat->pbr_metallic_roughness.base_color_texture.index] - 1
+            : 0;
+        sceneContext.materials.push_back(material);
+        materialIds[i] = sceneContext.materials.size();
+    }
+
+    return materialIds;
+}
+
+std::vector<uint32_t> VulkanRenderer::LoadMeshes(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& materialIds
+) {
+    std::vector<uint32_t> meshIds(model.meshes_count);
+    // load all gltf mesh and primitive data
+    for (int i = 0; i < model.meshes_count; ++i)
+    {
+        Mesh mesh;
+        const tg3_mesh* tg3mesh = &model.meshes[i];
+        mesh.name = tg3mesh->name.data != nullptr ? tg3mesh->name.data : "No Name";
+
+        //// lambda to perform attribute data copy
+        //auto writeAttribute = [&rendererContext, &sceneContext, &model]<typename T>(T Vertex:: * member, const tg3_str_int_pair * attr)
+        //{
+        //    const tg3_accessor* accessor = &model.accessors[attr->value];
+        //    const tg3_buffer_view* bufferView = &model.buffer_views[accessor->buffer_view];
+        //    const tg3_buffer* buffer = &model.buffers[bufferView->buffer];
+        //    const size_t bufferOffset = bufferView->byte_offset + accessor->byte_offset;
+        //    const size_t stride = bufferView->byte_stride != 0 ? bufferView->byte_stride : sizeof(T);
+
+        //    for (uint64_t idx = 0; idx < accessor->count; ++idx)
+        //    {
+        //        const size_t elementOffset = bufferOffset + idx * stride;
+        //        const float* data = reinterpret_cast<const float*>(buffer->data.data + elementOffset);
+        //        if constexpr (std::is_same<T, glm::vec3>())
+        //        {
+        //            m_vertices[m_vertOffset + idx].*member = glm::vec3(data[0], data[1], data[2]);
+        //        }
+        //        else if constexpr (std::is_same<T, glm::vec2>())
+        //        {
+        //            m_vertices[m_vertOffset + idx].*member = glm::vec2(data[0], data[1]);
+        //        }
+        //    }
+        //};
+
+        // copy the vertex data
+        mesh.subMeshes.resize(tg3mesh->primitives_count);
+        for (int s = 0; s < tg3mesh->primitives_count; ++s)
+        {
+            const tg3_primitive* primitive = &tg3mesh->primitives[s];
+            mesh.subMeshes[s].materialId = materialIds[primitive->material];
+            mesh.subMeshes[s].vertexStart = sceneContext.vertOffset;
+
+            for (int a = 0; a < primitive->attributes_count; ++a)
+            {
+                const tg3_str_int_pair* attr = &primitive->attributes[a];
+                if (strcmp(attr->key.data, "POSITION") == 0)
+                {
+                    const tg3_accessor* accessor = &model.accessors[attr->value];
+                    assert(accessor->type == TG3_TYPE_VEC3 && accessor->component_type == TG3_COMPONENT_TYPE_FLOAT);
+                    assert(sceneContext.vertOffset + accessor->count <= m_vertices.size() && "Not enough space to load vertices");
+                   
+                    mesh.subMeshes[s].vertexCount = accessor->count;
+                    WriteAttribute(
+                        rendererContext
+                        , sceneContext
+                        , &Vertex::position
+                        , attr
+                    );
+                }
+                else if (strcmp(attr->key.data, "NORMAL") == 0)
+                {
+                    const tg3_accessor* accessor = &model.accessors[attr->value];
+                    assert(accessor->type == TG3_TYPE_VEC3 && accessor->component_type == TG3_COMPONENT_TYPE_FLOAT);
+                    WriteAttribute(
+                        rendererContext
+                        , sceneContext
+                        , &Vertex::normal
+                        , attr
+                    );
+                }
+                else if (strcmp(attr->key.data, "COLOR_0") == 0)
+                {
+                    const tg3_accessor* accessor = &model.accessors[attr->value];
+                    assert(accessor->type == TG3_TYPE_VEC3 || accessor->type == TG3_TYPE_VEC4);
+                    assert(accessor->component_type == TG3_COMPONENT_TYPE_FLOAT);
+                    WriteAttribute(
+                        rendererContext
+                        , sceneContext
+                        , &Vertex::color
+                        , attr
+                    );
+                }
+                else if (strcmp(attr->key.data, "TEXCOORD_0") == 0)
+                {
+                    const tg3_accessor* accessor = &model.accessors[attr->value];
+                    assert(accessor->type == TG3_TYPE_VEC2 && accessor->component_type == TG3_COMPONENT_TYPE_FLOAT);
+                    WriteAttribute(
+                        rendererContext
+                        , sceneContext
+                        , &Vertex::uv
+                        , attr
+                    );
+                }
+            }
+            sceneContext.vertOffset += mesh.subMeshes[s].vertexCount;
+
+            // copy index data
+            if (primitive->indices != -1)
+            {
+                const tg3_accessor* accessor = &model.accessors[primitive->indices];
+                const tg3_buffer_view* bufferView = &model.buffer_views[accessor->buffer_view];
+                const tg3_buffer* buffer = &model.buffers[bufferView->buffer];
+                assert(sceneContext.idxOffset + accessor->count <= sceneContext.indices.size() && "Not enough space for indices");
+
+                mesh.subMeshes[s].indexStart = sceneContext.idxOffset;
+                mesh.subMeshes[s].indexCount = accessor->count;
+
+                if (accessor->component_type == TG3_COMPONENT_TYPE_UNSIGNED_INT)
+                {
+                    const uint32_t* buffData = reinterpret_cast<const uint32_t*>(
+                        buffer->data.data + bufferView->byte_offset + accessor->byte_offset
+                    );
+                    memcpy(&sceneContext.indices[sceneContext.idxOffset], buffData, accessor->count * sizeof(uint32_t));
+                }
+                else if (accessor->component_type == TG3_COMPONENT_TYPE_UNSIGNED_SHORT)
+                {
+                    const uint16_t* buffData = reinterpret_cast<const uint16_t*>(
+                        buffer->data.data + bufferView->byte_offset + accessor->byte_offset
+                    );
+                    for (uint64_t idx = 0; idx < accessor->count; ++idx)
+                    {
+                        sceneContext.indices[sceneContext.idxOffset + idx] = static_cast<uint32_t>(buffData[idx]);
+                    }
+                }
+                sceneContext.idxOffset += mesh.subMeshes[s].indexCount;
+            }
+        }
+        sceneContext.meshes.push_back(std::move(mesh));
+        meshIds[i] = sceneContext.meshes.size();
+    }
+    return meshIds;
+
+}
+
+
+
+void VulkanRenderer::LoadGltf(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const std::string& inFilePath
+) {
+    if (!std::filesystem::exists(inFilePath))
+    {
+        assert(0 && "File doesn't exist");
+        std::cout << "File doesn't exist:" << inFilePath << std::endl;
+        return;
+    }
+
+    std::cout << " ** Loading GLTF: " << inFilePath << std::endl;
+    // load and parse GLTF
+    tg3_model model;
+    tg3_parse_options opts;
+    tg3_error_stack errors;
+
+    tg3_parse_options_init(&opts);
+    tg3_error_stack_init(&errors);
+    tg3_error_code parseResult = tg3_parse_file(
+        &model
+        , &errors
+        , inFilePath.c_str()
+        , inFilePath.size()
+        , &opts
+    );
+
+    if (parseResult != TG3_OK)
+    {
+        std::cout <<"Error parsing glTF file, errors found:" << std::endl;
+        for (int i = 0; i < errors.count; ++i)
+        {
+            std::cout << "\t" << errors.entries[i].message << std::endl;
+        }
+        tg3_error_stack_free(&errors);
+
+        assert(0 && "Error parsing glTF file");
+        return;
+    }
+    tg3_error_stack_free(&errors);
+
+    std::filesystem::path imageDir = std::filesystem::path(inFilePath).parent_path();
+    std::vector<Image> images = LoadImages(model, imageDir); // load images into RAM
+    std::vector<uint32_t> imageIds = UploadImages( // upload images to VRAM
+        rendererContext
+        , sceneContext
+        , images
+    ); 
+    // free image memory after uploading to VRAM
+    for (const Image& image : images)
+    {
+        stbi_image_free(image.data);
+    }
+
+    // samplers required for shaders
+    std::vector<uint32_t> samplerIds = LoadSamplers(
+        rendererContext
+        , sceneContext
+        , model
+    ); 
+    // image/sampler combinations
+    std::vector<uint32_t> textureIds = LoadTextures(
+        rendererContext
+        , sceneContext
+        , model
+        , imageIds
+        , samplerIds
+    ); 
+    // materials reference textureIds
+    std::vector<uint32_t> materialIfs = LoadMaterials(
+        rendererContext
+        , sceneContext
+        , model
+        , textureIds
+    ); 
+    // meshes/submeshes reference materials
+    std::vector<uint32_t> meshIds = LoadMeshes(
+        model
+        , materialIds
+    ); 
+
+    // import scene nodes
+    const tg3_scene* scene = &model.scenes[model.default_scene != -1
+        ? model.default_scene : 0];
+
+    // iterate over the scene's roots nodes, attach to existing root node (if present)
+    for (int i = 0; i < scene->nodes_count; ++i)
+    {
+        uint32_t nodeId = importNode(m_nodeWorld, model, scene->nodes[i], 0, m_lastRootNodeId, meshIds);
+        if (!m_rootNodeId) // first root node
+        {
+            m_rootNodeId = nodeId;
+            m_lastRootNodeId = nodeId;
+        }
+        else // subsequent root nodes, link to previous root node
+        {
+            m_lastRootNodeId = nodeId;
+        }
+    }
+    tg3_model_free(&model);
+    std::cout <<"GLTF Loading Successful\n\n");
+};
+
+// Asset and API-GPU Data stuff
+bool VulkanRenderer::InitAssetsData(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+    , SceneContext& sceneContext
+) {
+    constexpr size_t vertexBufferBytes = 64 * 1024 * 1024; // 64MB vertex budget
+    constexpr size_t indexBufferBytes = 32 * 1024 * 1024; // 32MB index budget
+    constexpr size_t totalVerts = vertexBufferBytes / sizeof(Vertex);
+    constexpr size_t totalIndices = indexBufferBytes / sizeof(uint32_t);
+
+    sceneContext.vertices.resize(totalVerts);
+    sceneContext.indices.resize(totalIndices);
+
+    // fallback 1x1 white texture base color texture (0-index in tex array)
+    uint32_t whitePixelData = 0xFFFFFFFF; // RGBA
+    Image whitePixel{};
+    whitePixel.width = 1;
+    whitePixel.height = 1;
+    whitePixel.channels = 4;
+    whitePixel.data = reinterpret_cast<unsigned char*>(&whitePixelData);
+
+    VkCommandBuffer whiteImgCmdBuff = StartTransientCommandBuffer(
+        rendererContext
+    );
+
+    sceneContext.assContext.whiteImageId = UINT32_MAX;
+    GPUBuffer whiteStagingBuffer;
+
+    bool bImageCreated = CreateImage(
+        rendererContext
+        , sceneContext
+        , whiteImgCmdBuff
+        , whitePixel.data
+        , whitePixel.width
+        , whitePixel.height
+        , 4
+        , sceneContext.assContext.whiteImageId
+        , &whiteStagingBuffer
+    );
+
+    if (!bImageCreated) {
+        assert(0 && "!bImageCreated");
+        return;
+    }
+
+    // submit and wait
+    SubmitTransientCommandBuffer(
+        rendererContext
+        , whiteImgCmdBuff
+    ); 
+
+    vmaDestroyBuffer(
+        rendererContext.vk.vmaAllocator
+        , whiteStagingBuffer.vkBuffer
+        , whiteStagingBuffer.allocation
+    );
+
+    // fallback texture sampler
+    VkSamplerCreateInfo samplerInfo{};
+    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    samplerInfo.magFilter = VK_FILTER_NEAREST; // Mag if camera is near and we need to scale up the texture
+    samplerInfo.minFilter = VK_FILTER_NEAREST; // Min if camera is far and we need to scale down the texture
+    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.compareEnable = VK_FALSE;
+
+    VkSampler sampler = nullptr;
+    VkResult bSameplerCreated = vkCreateSampler(
+        rendererContext.vk.device
+        , &samplerInfo
+        , nullptr
+        , &sampler
+    );
+
+    if (bSameplerCreated != VK_SUCCESS)
+    {
+        //assert(0 && "Unable to create texture sampler");
+        assert(0 && "Unable to create texture sampler");
+        return false;
+    }
+
+    // store sampler and get ID
+    sceneContext.samplers.push_back(sampler);
+    uint32_t whiteSamplerId = sceneContext.samplers.size();
+
+    {
+        Texture texture{};
+        texture.imageId = sceneContext.assContext.whiteImageId;
+        texture.samplerId = whiteSamplerId;
+
+        sceneContext.textures.push_back(texture);    
+    }
+
+    //std::string gltfPath = "D:/glTF-Sample-Models/2.0/VC/glTF/VC.gltf";
+    //gltfPath = "";
+    //loadGltf("D:\\glTF-Sample-Models\\2.0\\DamagedHelmet\\glTF\\DamagedHelmet.gltf");
+    LoadGltf("D:/glTF-Sample-Models/2.0/Sponza/glTF/Sponza.gltf");
+    //loadGltf("D:/gltf Models/barn/scene.gltf");
+    //loadGltf("S:/projects/boiler-3d/data/littlest_tokyo/glTF/littlest_tokyo.gltf");
+    //loadGltf("D:/gltf Models/mario_kart_8_deluxe_-_los_angeles_laps_tour/scene.gltf");
+
+    // scale root node
+    //Node &root = m_nodeWorld.getNode(m_rootNodeId);
+    //root.setScale(glm::vec3(0.01, 0.01, 0.01));
+    //root.setTranslation(glm::vec3(0, 1, 0));
+
+    // staging buffers for geo data
+    GPUBuffer vertexBufferStage{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+        , vertexBufferBytes
+        , true
+        , VMA_MEMORY_USAGE_AUTO
+        , &vertexBufferStage
+    );
+
+    if (!vertexBufferStage.vkBuffer)
+    {
+        //assert(0 && "Error creating vertex staging buffer");
+        assert(0 && "Error creating vertex staging buffer");
+        return false;
+    }
+
+    GPUBuffer indexBufferStage{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+        , indexBufferBytes
+        , true
+        , VMA_MEMORY_USAGE_AUTO
+        , &vertexBufferStage
+    );
+    if (!indexBufferStage.vkBuffer)
+    {
+        assert(0 && "Error creating index staging buffer");
+        return false;
+    }
+
+    // device-local buffers
+    GPUBuffer vertexBuffer{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+        , vertexBufferBytes
+        , false
+        , VMA_MEMORY_USAGE_AUTO
+        , &vertexBuffer
+    );
+    if (!vertexBuffer.vkBuffer)
+    {
+        assert(0 && "Error creating vertex buffer");
+        return false;
+    }
+
+    sceneContext.vertexBufferId = AddBuffer(
+        rendererContext
+        , sceneContext
+        , vertexBuffer
+    );
+
+    MapCopyBufferData(
+        rendererContext
+        , vertexBufferStage
+        , 0
+        , sceneContext.vertices.data()
+        , vertexBufferBytes
+    );
+
+    GPUBuffer indexBuffer{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT
+        , indexBufferBytes
+        , false
+        , VMA_MEMORY_USAGE_AUTO
+        , &indexBuffer
+    );
+    if (!indexBuffer.vkBuffer)
+    {
+        assert(0 && "Error creating index buffer");
+        return false;
+    }
+    sceneContext.indexBufferId = AddBuffer(
+        rendererContext
+        , sceneContext
+        , indexBuffer
+    );
+
+    const bool bMappedCopyBuffer = MapCopyBufferData(
+        rendererContext
+        , indexBufferStage
+        , 0
+        , sceneContext.indices.data()
+        , indexBufferBytes
+    );
+    if (!bMappedCopyBuffer) {
+        assert(0 && "!bMappedCopyBuffer");
+        return false;
+    }
+
+    // copy staged geo data to VRAM
+    VkCommandBuffer geoCmdBuffer = StartTransientCommandBuffer(
+        rendererContext
+    );
+
+    VkBufferCopy buffCopyVerts{};
+    buffCopyVerts.srcOffset = 0;
+    buffCopyVerts.dstOffset = 0;
+    buffCopyVerts.size = vertexBufferBytes;
+
+    vkCmdCopyBuffer(
+        geoCmdBuffer
+        , vertexBufferStage.vkBuffer
+        , vertexBuffer.vkBuffer
+        , 1
+        , &buffCopyVerts
+    );
+
+    VkBufferCopy buffCopyIndices{};
+    buffCopyIndices.srcOffset = 0;
+    buffCopyIndices.dstOffset = 0;
+    buffCopyIndices.size = indexBufferBytes;
+
+    vkCmdCopyBuffer(
+        geoCmdBuffer
+        , indexBufferStage.vkBuffer
+        , indexBuffer.vkBuffer
+        , 1
+        , &buffCopyIndices
+    );
+
+    SubmitTransientCommandBuffer(
+        rendererContext
+        , geoCmdBuffer
+    ); // submit and wait
+
+    // delete staging geo buffers
+    vmaDestroyBuffer(
+        rendererContext.vk.vmaAllocator
+        , vertexBufferStage.vkBuffer
+        , vertexBufferStage.allocation
+    );
+    vmaDestroyBuffer(
+        rendererContext.vk.vmaAllocator
+        , indexBufferStage.vkBuffer
+        , indexBufferStage.allocation
+    );
+
+    UpdateTextureDescriptors(
+        rendererContext
+        , sceneContext
+    );
+
+    // material buffer
+    const size_t matDataBytes = sceneContext.materials.size() * sizeof(Material);
+    GPUBuffer matBuffer{};
+    CreateBuffer(
+        rendererContext
+        , VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+        , matDataBytes
+        , true
+        , VMA_MEMORY_USAGE_AUTO
+        , &matBuffer
+    );
+
+    if (!matBuffer.vkBuffer)
+    {
+        assert(0 && "Error creating material buffer");
+        return false;
+    }
+
+    sceneContext.matBufferId = addBuffer(matBuffer);
+
+    MapCopyBufferData(
+        rendererContext
+        , matBuffer
+        , 0
+        , sceneContext.materials.data()
+        , matDataBytes
+    );
+
+    return true;
 }
 
 // ------------------------------------
@@ -1521,6 +2800,9 @@ void Renderer::Shutdown(
             , nullptr
         ); // destroys buffers implicitly
     }
+
+    // one-time use command buffer pool
+    vkDestroyCommandPool(rendererContext.vk.device, rendererContext.vk.commandPool, nullptr);
 
     // pipeline cleanup
     if (rendererContext.vk.pipelineLayout)
@@ -1694,6 +2976,9 @@ void Renderer::RecompileAllShadersInMaterials(
         Shader& CurrentShader = rendererContext.shaders[CurrentMaterial.shaderID];
         CurrentShader.ReCompileShader();
     }
+}
+
+
 }
 
 }

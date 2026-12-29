@@ -36,6 +36,13 @@ using namespace std;
 #endif DROP GFX API
 //#include <GLAD/glad.h>
 
+struct Image {
+    int32_t width;
+    int32_t height;
+    int32_t channels;
+    unsigned char* data;
+};
+
 // data structure for vertices
 struct Vertex {
     // vertex coordinates

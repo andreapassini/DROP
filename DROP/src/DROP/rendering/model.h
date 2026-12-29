@@ -19,22 +19,37 @@ Universita' degli Studi di Milano
 */
 
 
-
 #pragma once
+
+
 #include <iostream>
 using namespace std;
 
 // we use GLM data structures to convert data in the Assimp data structures in a data structures suited for VBO, VAO and EBO buffers
 #include <glm/glm.hpp>
 
+// we include the Mesh class, which manages the "OpenGL side" (= creation and allocation of VBO, VAO, EBO buffers) of the loading of models
+#include "DROP/rendering/mesh.h"
+#include <DROP/utils/Log.h>
+
+
+#ifdef DROP_GLTF
+
+/////////////////// MODEL class ///////////////////////
+class Model
+{
+public:
+    // at the end of loading, we will have a vector of Mesh class instances
+    vector<Mesh> meshes;
+
+
+}
+
+#else // assimp version
 // Assimp includes
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
-
-// we include the Mesh class, which manages the "OpenGL side" (= creation and allocation of VBO, VAO, EBO buffers) of the loading of models
-#include "DROP/rendering/mesh.h"
-#include <DROP/utils/Log.h>
 
 /////////////////// MODEL class ///////////////////////
 class Model
@@ -214,3 +229,4 @@ private:
         return Mesh(vertices, indices);
     }
 };
+#endif // DROP_GLTF

@@ -23,6 +23,7 @@ project "DropGame"
       , "VK_NO_PROTOTYPES"
       , "VK_KHR_surface"
       -- , "VOLK_IMPLEMENTATION" -- https://vulkan.lunarg.com/doc/sdk/1.4.370.0/windows/volk.html -- ONLY ONE FILE NOT HERE
+      , "DROP_GLTF"
 	}
 
    includedirs
@@ -48,7 +49,7 @@ project "DropGame"
 
    filter "system:windows"
       systemversion "latest"
-      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN" }
+      defines { "DROP_PLATFORM_WINDOWS", "DROP_VULKAN", "DROP_GLTF" }
       postbuildmessage "Copying shaderc_shared.dll..." -- Required for /MD missmatch with static lib
       postbuildcommands
       {

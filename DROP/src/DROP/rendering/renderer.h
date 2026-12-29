@@ -20,6 +20,10 @@
 
 #include "vulkan_renderer.h"
 
+#elif DROP_OPENGL
+
+#include "opengl_renderer.h"
+
 #endif // DROP_VULKAN
 
 #define FULL_COLOR_SHADER 0
@@ -43,7 +47,11 @@ namespace Drop
 
     namespace Renderer
     {
-        void Init(GLFWwindow* window, RendererContext& rendererContext);
+        void Init(
+            GLFWwindow* window
+            , RendererContext& rendererContext
+            , SceneContext& sceneContext
+        );
         
         void Render(
             GLFWwindow* window

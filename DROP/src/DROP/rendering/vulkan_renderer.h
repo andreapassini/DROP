@@ -18,6 +18,11 @@
 //#error windows.h was included!
 //#endif
 
+#ifdef DROP_GLTF
+#include "DROP/ext/tiny_gltf_v3.h"
+#endif // DROP_GLTF
+
+
 // Libs includes
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -29,11 +34,125 @@
 
 namespace Drop {
     constexpr static uint32_t MaxFramesInFlight{ 2 };
-
+    constexpr static size_t MaxTextures = 1024;
+    
 struct FrameResources{
     VkCommandPool commandPool = nullptr;
     VkCommandBuffer commandBuffer = nullptr;
     VkSemaphore imageAcquiredSemaphore = nullptr;
+};
+
+struct Texture
+{
+    uint32_t imageId = 0;
+    uint32_t samplerId = 0;
+};
+
+
+struct Material
+{
+    glm::vec4 baseColor = glm::vec4(1, 1, 1, 1);
+    uint32_t textureIndex = 0;
+};
+
+enum VertexAttributeKind {
+    POSITION
+    , NORMAL
+    , COLOR_0
+    , TEXCOORD_0
+};
+
+struct Vertex 
+{
+    glm::vec3 position = glm::vec3(0.0f);
+    glm::vec3 color = glm::vec3(0.0f);
+    glm::vec3 normal = glm::vec3(0.0f);
+    glm::vec2 uv = glm::vec3(0.0f);
+
+    // we also need tangent and bi-tangent
+};
+
+struct SubMesh 
+{
+    size_t vertexStart = 0;
+    size_t vertexCount = 0;
+    size_t indexStart = 0;
+    size_t indexCount = 0;
+    uint32_t materialId = 0;
+};
+
+struct Mesh // basically the model in OpenGL implementation
+{
+    std::string name;
+    std::vector<SubMesh> subMeshes;
+};
+
+struct GPUImage
+{
+    VkImage image = nullptr;
+    VkImageView imageView = nullptr;
+    VmaAllocation allocation = nullptr;
+};
+
+struct GPUBuffer
+{
+    VkBuffer vkBuffer = nullptr;
+    uint64_t deviceAddress = 0;
+    VmaAllocation allocation = nullptr;
+};
+
+//// @TODO_Andrea Move it to a more significant file
+//struct AssetContext {
+//    uint32_t whiteImageId = UINT32_MAX;
+//
+//};
+
+struct SceneContext {
+    Camera* camera;
+    //glm::mat4 view;
+    //glm::mat4 projection;
+
+    glm::mat4 lightSpaceMatrix;
+    glm::vec3 lightDir;
+
+#ifndef DROP_GLTF
+    std::vector<Model>* models;
+    std::vector<Material>* materials;
+    std::vector<TextureID>* textuers;
+#else
+    AssetContext assContext;
+
+    // cpu resources
+    std::vector<Mesh> meshes;
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    size_t vertOffset = 0;
+    size_t idxOffset = 0;
+
+    // gpu resources
+    uint32_t whiteImageId = 0;
+    uint32_t vertexBufferId = 0;
+    uint32_t indexBufferId = 0;
+    uint32_t matBufferId = 0;
+    std::vector<GPUImage> images;
+    std::vector<VkSampler> samplers;
+    std::vector<Texture> textures;
+    std::vector<GPUBuffer> buffers;
+    std::vector<Material> materials;
+
+    // descriptors
+    VkDescriptorSetLayout globalDSLayout = nullptr;
+    VkDescriptorSet globalDescSet = nullptr;
+    VkDescriptorPool descPool = nullptr;
+
+#endif
+
+
+    bool wireframe;
+    bool vSync = false;
+
+    float time = 0.0f;
+    uint64_t frameIndex = 0;
 };
 
 struct VulkanContext {
@@ -50,6 +169,7 @@ struct VulkanContext {
     // vulkan queue
     uint32_t gfxQueueFamIdx = UINT32_MAX;
     VkQueue gfxQueue = nullptr;
+    VkCommandPool commandPool = nullptr;
 
     // vulkan swap chain
     // We have vulkan app side dimentions different from WindowDim
@@ -198,6 +318,139 @@ bool CreateSyncResources(
 bool CreateCommandBuffer(
     GLFWwindow* window
     , RendererContext& rendererContext
+);
+
+VkCommandBuffer StartTransientCommandBuffer(
+    RendererContext& rendererContext
+);
+
+void SubmitTransientCommandBuffer(
+    RendererContext& rendererContext
+    , VkCommandBuffer inCmdBuffToSubmit
+);
+
+bool CreateBuffer(
+    RendererContext& rendererContext
+    , VkBufferUsageFlags usage
+    , size_t byteSize
+    , bool mappable
+    , VmaMemoryUsage memoryUsage
+    , GPUBuffer* outGpuBuff
+);
+
+bool MapCopyBufferData(
+    RendererContext& rendererContext
+    , const GPUBuffer& buffer
+    , size_t bufferOffset
+    , void* data
+    , size_t byteSize
+);
+
+bool CreateImage(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , VkCommandBuffer commandBuffer
+    , unsigned char* imageData
+    , uint32_t inWidth
+    , uint32_t inHeight
+    , int32_t inChannels
+    , uint32_t outImageId
+    , GPUBuffer* outGPUBuffer
+);
+
+uint32_t AddBuffer(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const GPUBuffer& inGPUBuffer
+);
+
+void UpdateTextureDescriptors(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+);
+
+bool CreateDescriptorSets(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+);
+
+void LoadGltf(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const std::string& inFilePath
+);
+
+std::vector<Image> LoadImages(
+    const tg3_model& model
+    , const std::filesystem::path& imageDir
+);
+
+std::vector<uint32_t> UploadImages(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const std::vector<Image>& images
+);
+
+std::vector<uint32_t> LoadSamplers(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+);
+
+std::vector<uint32_t> LoadTextures(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& imageIds
+    , const std::vector<uint32_t>& samplerIds
+);
+
+std::vector<uint32_t> LoadMaterials(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& textureIds
+);
+
+std::vector<uint32_t> LoadMeshes(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , const tg3_model& model
+    , const std::vector<uint32_t>& materialIds
+);
+
+template <typename T>
+void WriteAttribute(
+    RendererContext& rendererContext
+    , SceneContext& sceneContext
+    , T Vertex::* member
+    , const tg3_str_int_pair* attr
+) {
+    const tg3_accessor* accessor = &model.accessors[attr->value];
+    const tg3_buffer_view* bufferView = &model.buffer_views[accessor->buffer_view];
+    const tg3_buffer* buffer = &model.buffers[bufferView->buffer];
+    const size_t bufferOffset = bufferView->byte_offset + accessor->byte_offset;
+    const size_t stride = bufferView->byte_stride != 0 ? bufferView->byte_stride : sizeof(T);
+
+    for (uint64_t idx = 0; idx < accessor->count; ++idx)
+    {
+        const size_t elementOffset = bufferOffset + idx * stride;
+        const float* data = reinterpret_cast<const float*>(buffer->data.data + elementOffset);
+        if constexpr (std::is_same<T, glm::vec3>())
+        {
+            sceneContext.vertices[sceneContext.vertOffset + idx].*member = glm::vec3(data[0], data[1], data[2]);
+        }
+        else if constexpr (std::is_same<T, glm::vec2>())
+        {
+            sceneContext.vertices[sceneContext.vertOffset + idx].uv = glm::vec2(data[0], data[1]);
+        }
+    }
+}
+
+bool InitAssetsData(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+    , SceneContext& sceneContext
 );
 
 }

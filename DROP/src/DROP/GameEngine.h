@@ -22,7 +22,6 @@ struct GLFWwindow;
 
 namespace Drop
 {
-
 	struct GameEngineSpecification
 	{
 		std::string Name = "Drop Engine";

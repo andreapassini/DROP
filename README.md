@@ -84,7 +84,6 @@ It can be specified for each U, V, W (if 3D Texture) dimensions.
 - **Clamp**: clamps the values to the last texel of the edge
 - **Clamp to Border Color**: set a custom color and have the border generated
 
-
 ### filters
 
 - **Min Filter**: used if camera is far and we need to scale down the texture
@@ -96,6 +95,12 @@ they can be:
 - **Linear**: look at the 4 neighbors and perform a learp (**LINEAR INTERPOLATION**) along each axes, using the proximity of texel as weight
 - **Cubic**: look at the 4 neighbors and perform a **CUBIC INTERPOLATION** along each axes, using the proximity of texel as weight
 
+### Mip Map Levels
+
+Modes:
+
+- **Nearest Neighbor**: snap to the nearest mip map level
+- **Linear**: interpolate between the 2 mip map levels
 
 ## Scene with GLTF
 

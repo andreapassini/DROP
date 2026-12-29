@@ -2,9 +2,11 @@
 
 #include <vector>
 
-#include "../dependencies/Glad/include/GLAD/glad.h"
 #include <glm/glm.hpp>
 
+#ifdef DROP_VULKAN
+#elif DRPOP_OPENGL
+#include "../dependencies/Glad/include/GLAD/glad.h"
 // Arbitrary chose, from glad we could use up to 32 textures
 // but some of them I will like to make them system texture index 20 - 31
 // used for rendering pass only
@@ -14,9 +16,14 @@
 // System textures
 #define SHADOW_MAP_ACTIVE GL_TEXTURE20 + (GL_TEXTURE0 - GL_TEXTURE2)
 #define SHADOW_MAP_1i MAX_USER_TEXTURES + GL_TEXTURE0 - GL_TEXTURE2
+#endif // DROP_VULKAN
+
+
 
 typedef uint32_t TextureID;
 typedef uint32_t ShaderID;
+
+#ifndef DROP_GLTF
 
 struct TextureSpecification {
 	TextureID textureId = TEXTURE_NOT_USED;
@@ -43,3 +50,5 @@ struct Material {
 	// Texture parameters
 	TextureSpecification textures[MAX_USER_TEXTURES];
 };
+
+#endif
