@@ -28,6 +28,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -38,10 +39,10 @@ namespace Drop {
     constexpr static uint32_t MaxFramesInFlight{ 2 };
     constexpr static size_t MaxTextures = 1024;
     
-struct FrameResources{
-    VkCommandPool commandPool = nullptr;
-    VkCommandBuffer commandBuffer = nullptr;
-    VkSemaphore imageAcquiredSemaphore = nullptr;
+struct FrameConstants {
+    uint64_t vertexBufferAddress = 0;
+    uint64_t materialBufferAddress = 0;
+    uint64_t renderItemsAddress = 0;
 };
 
 struct Texture
@@ -103,8 +104,26 @@ struct GPUBuffer
     VmaAllocation allocation = nullptr;
 };
 
-// @TODO_Andrea Remove this and use the ECS pls
+struct RenderItem
+{
+    glm::mat4 wvp;
+    glm::mat4 worldMatrix;
+    uint32_t materialIndex = 0;
+};
 
+struct FrameResources {
+    VkCommandPool commandPool = nullptr;
+    VkCommandBuffer commandBuffer = nullptr;
+    VkSemaphore imageAcquiredSemaphore = nullptr;
+
+    VkDescriptorSet descSet = nullptr;
+    GPUBuffer indirectDrawBuffer;
+    GPUBuffer renderItemBuffer;
+    VkDrawIndexedIndirectCommand* indirectDrawPtr = nullptr;
+    RenderItem* renderItemPtr = nullptr;
+};
+
+// @TODO_Andrea Remove this and use the ECS pls
 class Node
 {
     glm::vec3 m_translation = glm::vec3(0, 0, 0);
@@ -226,16 +245,19 @@ struct SceneContext {
     std::vector<GPUBuffer> buffers;
     std::vector<Material> materials;
 
-    // descriptors
-    VkDescriptorSetLayout globalDSLayout = nullptr;
-    VkDescriptorSet globalDescSet = nullptr;
-    VkDescriptorPool descPool = nullptr;
-
     // game nodes and scene data
     NodeWorld nodeWorld;
     uint32_t rootNodeId = 0;
     uint32_t lastRootNodeId = 0;
     std::vector<std::pair<Node*, glm::mat4>> nodeRenderStack;
+
+    // @TODO_Andrea
+    // TO BE MOVED OUT ON SPECIFIC COMPONENT
+    // camera related
+    float camDistance = 3;
+    float camYaw = glm::half_pi<float>();
+    float camPitch = 0;
+
 
 #endif
 
@@ -296,7 +318,7 @@ struct VulkanContext {
     VkSemaphore timelineSemaphore = nullptr;
     uint64_t nextSignalValue = MaxFramesInFlight + 1; // value that the semaphore will wait on
     std::array<FrameResources, MaxFramesInFlight> frameResources;
-    
+
     // Swap chain images and frames in flight are indipendent values
     // - swap chain images: images/canvas that the os give us
     //      before lending them to the presentation, we rotate thought them
@@ -308,6 +330,13 @@ struct VulkanContext {
     // the presentation engine to be done showing the frame on screen before proceeding 
     // to the GPU frame calculation
 
+    // descriptors
+    VkDescriptorSetLayout globalDSLayout = nullptr;
+    VkDescriptorSet globalDescSet = nullptr;
+    VkDescriptorPool descPool = nullptr;
+
+    // Push constants
+    uint32_t maxPushConstantBytes = 0;
 };
 
 // @TODO_ANDREA
@@ -383,12 +412,21 @@ bool CreateSwapchain(
     , RendererContext& rendererContext
 );
 
+void QueryPushConstantMaxSize(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+);
+
 void DestroySwapchain(
     GLFWwindow* window
     , RendererContext& rendererContext
 );
 
 bool CreateShaders(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+);
+bool CreateDescriptorSet(
     GLFWwindow* window
     , RendererContext& rendererContext
 );
@@ -407,9 +445,15 @@ bool CreateSyncResources(
     GLFWwindow* window
     , RendererContext& rendererContext
 );
-bool CreateCommandBuffer(
+bool CreateCommandBuffers(
     GLFWwindow* window
     , RendererContext& rendererContext
+);
+
+bool CreateIndirectDrawBuffers(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+    , SceneContext& sceneContext
 );
 
 VkCommandBuffer StartTransientCommandBuffer(
@@ -446,7 +490,7 @@ bool CreateImage(
     , uint32_t inWidth
     , uint32_t inHeight
     , int32_t inChannels
-    , uint32_t outImageId
+    , uint32_t& outImageId
     , GPUBuffer* outGPUBuffer
 );
 
@@ -525,6 +569,7 @@ void WriteAttribute(
     RendererContext& rendererContext
     , SceneContext& sceneContext
     , T Vertex::* member
+    , const tg3_model& model
     , const tg3_str_int_pair* attr
 ) {
     const tg3_accessor* accessor = &model.accessors[attr->value];

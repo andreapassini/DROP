@@ -113,6 +113,7 @@ namespace Drop
         void Shutdown(
             GLFWwindow* window
             , RendererContext& rendererContext
+            , SceneContext& sceneContext
         );
 
         void CalculateLightMatrix(

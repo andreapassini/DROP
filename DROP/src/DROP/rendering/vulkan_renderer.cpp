@@ -104,6 +104,10 @@ void Renderer::Init(
     // before initializing GLFW and it will use that function for all Vulkan 
     // entry point retrieval.This prevents GLFW from dynamically loading the Vulkan loader.
 
+    // setup specific scene limit
+    sceneContext.nodeWorld.initialize(1024);
+    sceneContext.nodeRenderStack.reserve(128);
+
     // Create Vulkan instance
     if (!VulkanRenderer::InitializeVulkanInstance(window, rendererContext))
     {
@@ -162,9 +166,17 @@ void Renderer::Init(
         return;
     }
 
+    VulkanRenderer::QueryPushConstantMaxSize(window, rendererContext);
+
     if (!VulkanRenderer::CreateShaders(window, rendererContext))
     {
         assert(0 && "!VulkanRenderer::CreateShaders");
+        return;
+    }
+
+    if (!VulkanRenderer::CreateDescriptorSet(window, rendererContext))
+    {
+        assert(0 && "!VulkanRenderer::CreateDescriptorSet");
         return;
     }
 
@@ -176,13 +188,19 @@ void Renderer::Init(
 
     if (!VulkanRenderer::CreateSyncResources(window, rendererContext))
     {
-        assert(0 && "!VulkanRenderer::CreateGraphicsPipeline");
+        assert(0 && "!VulkanRenderer::CreateSyncResources");
         return;
     }
 
-    if (!VulkanRenderer::CreateCommandBuffer(window, rendererContext))
+    if (!VulkanRenderer::CreateCommandBuffers(window, rendererContext))
     {
-        assert(0 && "!VulkanRenderer::CreateGraphicsPipeline");
+        assert(0 && "!VulkanRenderer::CreateCommandBuffer");
+        return;
+    }
+
+    if (!VulkanRenderer::CreateIndirectDrawBuffers(window, rendererContext, sceneContext))
+    {
+        assert(0 && "!VulkanRenderer::CreateIndrectDrawBuffer");
         return;
     }
     
@@ -191,7 +209,6 @@ void Renderer::Init(
         , rendererContext
         , sceneContext
     );
-
 }
 
 void Renderer::Render(
@@ -267,6 +284,85 @@ void Renderer::Render(
         // can render this frame, recreate next time around
         rendererContext.vk.requireSwapchainRecreate = true;
     }
+
+    // traverse entire scene and record MDI draw commands
+    // using spherical coordinates for an orbit camera
+    glm::vec3 camPosition = glm::vec3(
+        cosf(sceneContext.camYaw) * cosf(sceneContext.camPitch)
+        , sinf(sceneContext.camPitch)
+        , sinf(sceneContext.camYaw) * cosf(sceneContext.camPitch)
+    ) * sceneContext.camDistance;
+
+    const float aspectRatio = rendererContext.windowWidth / static_cast<float>(rendererContext.windowHeight);
+    glm::mat4 matView = glm::lookAtRH(
+        camPosition
+        , glm::vec3(0, 0, 0)
+        , glm::vec3(0, 1, 0)
+    );
+    glm::mat4 matProj = glm::perspectiveRH(
+        glm::radians(75.0f)
+        , aspectRatio
+        , 0.01f // near plane
+        , 1000.0f // far plane
+    );
+    glm::mat4 matViewProj = matProj * matView;
+
+    // push root nodes to render-stack
+    // to avoid doing a lot of draw call
+    // bunch every object in a command buffer and submit once
+    // MULTI-DRAW INDIRECT
+    sceneContext.nodeRenderStack.clear();
+    uint32_t nodeId = sceneContext.rootNodeId;
+    while (nodeId)
+    {
+        Node& node = sceneContext.nodeWorld.getNode(nodeId);
+        sceneContext.nodeRenderStack.push_back({ &node, glm::mat4(1.0f) });
+        nodeId = node.nextSiblingId;
+    };
+
+    uint32_t drawIndex = 0;
+    while (!sceneContext.nodeRenderStack.empty())
+    {
+        auto [node, parentTransform] = sceneContext.nodeRenderStack.back();
+        sceneContext.nodeRenderStack.pop_back();
+        glm::mat4 matWorld = parentTransform * node->getTransform();
+
+        // draw the associated mesh
+        if (node->meshId)
+        {
+            Mesh& mesh = sceneContext.meshes[node->meshId - 1];
+            for (SubMesh& subMesh : mesh.subMeshes)
+            {
+                // indirect draw command
+                VkDrawIndexedIndirectCommand drawIndexedIndirectCommand{};
+                drawIndexedIndirectCommand.indexCount = static_cast<uint32_t>(subMesh.indexCount);
+                drawIndexedIndirectCommand.instanceCount = 1;
+                drawIndexedIndirectCommand.firstIndex = static_cast<uint32_t>(subMesh.indexStart);
+                // offset from the start of the buffer will be accessible in shader at gl_vertexIndex
+                drawIndexedIndirectCommand.vertexOffset = static_cast<int32_t>(subMesh.vertexStart);
+                drawIndexedIndirectCommand.firstInstance = drawIndex;
+                res.indirectDrawPtr[drawIndex] = drawIndexedIndirectCommand;
+
+                // per render-item data
+                RenderItem renderItem{};
+                renderItem.wvp = matViewProj * matWorld; // model view projection
+                renderItem.worldMatrix = matWorld;
+                renderItem.materialIndex = subMesh.materialId - 1;
+                res.renderItemPtr[drawIndex] = renderItem;
+                drawIndex++;
+            }
+        }
+
+        // child nodes for processing
+        uint32_t childNodeId = node->firstChildId;
+        while (childNodeId)
+        {
+            Node& child = sceneContext.nodeWorld.getNode(childNodeId);
+            sceneContext.nodeRenderStack.push_back({ &child, matWorld });
+            childNodeId = child.nextSiblingId;
+        }
+    }
+
 
     // begin recording commands
     VkCommandBufferBeginInfo cmdBeginInfo{};
@@ -373,15 +469,54 @@ void Renderer::Render(
     renderingInfo.pColorAttachments = &colorAttachInfo;
     renderingInfo.pDepthAttachment = &depthAttachInfo;
 
+    // setup frame data
+    vkCmdBindDescriptorSets(
+        res.commandBuffer
+        , VK_PIPELINE_BIND_POINT_GRAPHICS
+        , rendererContext.vk.pipelineLayout
+        , 0
+        , 1
+        , &rendererContext.vk.globalDescSet
+        , 0
+        , nullptr
+    );
+
+    // Push constant data
+    FrameConstants frameConsts;
+    // since we have multiple frames in flight, we need to take the right buffer
+    GPUBuffer& vertBuffer = sceneContext.buffers[sceneContext.vertexBufferId - 1];
+    GPUBuffer& materialBuffer = sceneContext.buffers[sceneContext.matBufferId - 1];
+    frameConsts.vertexBufferAddress = vertBuffer.deviceAddress;
+    frameConsts.materialBufferAddress = materialBuffer.deviceAddress;
+    frameConsts.renderItemsAddress = res.renderItemBuffer.deviceAddress;
+    // it push directly content in memory, no need to wait
+    vkCmdPushConstants(
+        res.commandBuffer
+        , rendererContext.vk.pipelineLayout
+        , VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT
+        , 0
+        , sizeof(FrameConstants)
+        , &frameConsts
+    );
+
+    // global index buffer
+    GPUBuffer& idxBuffer = sceneContext.buffers[sceneContext.indexBufferId - 1];
+    vkCmdBindIndexBuffer(res.commandBuffer, idxBuffer.vkBuffer, 0, VK_INDEX_TYPE_UINT32);
+
     // begin dynamic rendering
     vkCmdBeginRendering(res.commandBuffer, &renderingInfo);
     {
         // set the viewpot and scissor state
         VkViewport viewport{};
         viewport.x = 0;
-        viewport.y = 0;
+        // Vulkan NDC is upside down so flip Y
+        viewport.y = static_cast<float>(rendererContext.vk.swapchainHeight);
         viewport.width = static_cast<float>(rendererContext.vk.swapchainWidth);
-        viewport.height = static_cast<float>(rendererContext.vk.swapchainHeight);
+        // Bottom = viewport.Y + viewport.height
+        // if viewport.Y == viewport.height -> in 0
+        viewport.height = -static_cast<float>(rendererContext.vk.swapchainHeight);
+        viewport.minDepth = 0;
+        viewport.maxDepth = 1;
 
         vkCmdSetViewport(
             res.commandBuffer
@@ -410,12 +545,19 @@ void Renderer::Render(
             , rendererContext.vk.pipeline
         );
 
-        vkCmdDraw(
+        //vkCmdDraw(
+        //    res.commandBuffer
+        //    , 3 // vertexCount
+        //    , 1 // instanceCount
+        //    , 0 // firstVertex
+        //    , 0 // firstInstance
+        //);
+        vkCmdDrawIndexedIndirect(
             res.commandBuffer
-            , 3 // vertexCount
-            , 1 // instanceCount
-            , 0 // firstVertex
-            , 0 // firstInstance
+            , res.indirectDrawBuffer.vkBuffer
+            , 0 // start index
+            , drawIndex // number of draw operations (total num of sub meshes)
+            , sizeof(VkDrawIndexedIndirectCommand) // bytes stride
         );
     }
     // end dynamic rendering
@@ -796,6 +938,10 @@ bool VulkanRenderer::CreateLogicalDevice(
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     features.pNext = &features12;
+    VkPhysicalDeviceFeatures physicalDeviceFeatures{};
+    physicalDeviceFeatures.multiDrawIndirect = VK_TRUE;
+    physicalDeviceFeatures.shaderInt64 = VK_TRUE;
+    features.features = physicalDeviceFeatures;
 
     const std::vector<const char*> deviceExtensions{ VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 
@@ -1052,6 +1198,20 @@ bool VulkanRenderer::CreateSwapchain(
     return true;
 }
 
+void VulkanRenderer::QueryPushConstantMaxSize(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+) {
+    VkPhysicalDeviceProperties deviceProperties{};
+    vkGetPhysicalDeviceProperties(
+        rendererContext.vk.physicalDevice
+        , &deviceProperties
+    );
+
+    rendererContext.vk.maxPushConstantBytes = deviceProperties.limits.maxPushConstantsSize;
+    std::cout << "maxPushConstantBytes: " << rendererContext.vk.maxPushConstantBytes << std::endl;
+}
+
 // Called on Shutdown and when we need to re-create the swap chain
 void VulkanRenderer::DestroySwapchain(
     GLFWwindow* window
@@ -1198,6 +1358,104 @@ bool VulkanRenderer::CreateShaders(
     return true;
 }
 
+// Create the descriptor out of a memory pool allocated before
+// this is needed for vulkan cause of mobile GPU
+bool VulkanRenderer::CreateDescriptorSet(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+) {
+    std::array<VkDescriptorPoolSize, 1> poolSizes;
+
+    {
+        VkDescriptorPoolSize descriptorPoolSize{};
+        descriptorPoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        descriptorPoolSize.descriptorCount = MaxTextures;
+
+        poolSizes[0] = descriptorPoolSize;
+    }
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+    poolInfo.maxSets = 1;
+    poolInfo.poolSizeCount = poolSizes.size();
+    poolInfo.pPoolSizes = poolSizes.data();
+
+    VkResult bDescriptorPoolCreated = vkCreateDescriptorPool(
+        rendererContext.vk.device
+        , &poolInfo
+        , nullptr
+        , &rendererContext.vk.descPool
+    );
+    if (bDescriptorPoolCreated != VK_SUCCESS)
+    {
+        showError("Unable to create descriptor pool");
+        return false;
+    }
+
+    // global descriptor set layout
+    std::array<VkDescriptorSetLayoutBinding, 1> bindings;
+
+    {
+        VkDescriptorSetLayoutBinding descriptorSetLayoutBinding{};
+        descriptorSetLayoutBinding.binding = 0;
+        descriptorSetLayoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        descriptorSetLayoutBinding.descriptorCount = MaxTextures;
+        descriptorSetLayoutBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; // expose them only to frament shader
+        bindings[0] = descriptorSetLayoutBinding;
+    }
+
+    std::array<VkDescriptorBindingFlags, 1> flags;
+    // Partialy bound bit for bindless
+    flags[0] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+
+    VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
+    flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+    flagsInfo.bindingCount = flags.size();
+    flagsInfo.pBindingFlags = flags.data();
+
+    VkDescriptorSetLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layoutInfo.pNext = &flagsInfo;
+    // to ensure that the description set and pool and compatible
+    layoutInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+    layoutInfo.bindingCount = bindings.size();
+    layoutInfo.pBindings = bindings.data();
+
+    VkResult bCreateDescriptorSetLayout = vkCreateDescriptorSetLayout(
+        rendererContext.vk.device
+        , &layoutInfo
+        , nullptr
+        , &rendererContext.vk.globalDSLayout
+    );
+    if (bCreateDescriptorSetLayout != VK_SUCCESS)
+    {
+        showError("Unable to create descriptor set layout");
+        return false;
+    }
+
+    // create the actual descriptor sets
+    VkDescriptorSetAllocateInfo descSetAllocInfo{};
+    descSetAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    descSetAllocInfo.descriptorPool = rendererContext.vk.descPool;
+    descSetAllocInfo.descriptorSetCount = 1;
+    // if more descriptor sets here ptr to first element
+    descSetAllocInfo.pSetLayouts = &rendererContext.vk.globalDSLayout;
+
+    VkResult bAllocateDescriptorSets = vkAllocateDescriptorSets(
+        rendererContext.vk.device
+        , &descSetAllocInfo
+        , &rendererContext.vk.globalDescSet 
+    );
+    if (bAllocateDescriptorSets != VK_SUCCESS)
+    {
+        showError("Unable to allocate descriptor set");
+        return false;
+    }
+
+    return true;
+}
+
 // not like OpenGL that is a state machine and it's easy to use dynamically
 // in Vulkan everything is prefixed in graphics pipelines, 
 // we can change which graphics pipeline is in use but we need to specify them before
@@ -1206,15 +1464,27 @@ bool VulkanRenderer::CreateGraphicsPipeline(
     , RendererContext& rendererContext
 ) {
     // need to define a pipeline layout
+    VkPushConstantRange pushConstRange{};
+    pushConstRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    pushConstRange.offset = 0;
+    pushConstRange.size = sizeof(FrameConstants);
+
+    std::array<VkDescriptorSetLayout, 1> dsLayouts{ rendererContext.vk.globalDSLayout };
+
+    // need to define a pipeline layout
     VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
     pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipelineLayoutInfo.setLayoutCount = 0;
-    pipelineLayoutInfo.pushConstantRangeCount = 0;
+    pipelineLayoutInfo.setLayoutCount = dsLayouts.size();
+    pipelineLayoutInfo.pSetLayouts = dsLayouts.data();
+    pipelineLayoutInfo.pushConstantRangeCount = 1;
+    pipelineLayoutInfo.pPushConstantRanges = &pushConstRange;
+
     VkResult bPipelineLayoutCreated = vkCreatePipelineLayout(
         rendererContext.vk.device
         , &pipelineLayoutInfo
         , nullptr
-        , &rendererContext.vk.pipelineLayout);
+        , &rendererContext.vk.pipelineLayout
+    );
     if (bPipelineLayoutCreated != VK_SUCCESS)
     {
         //assert(0 && "Unable to create the pipeline layout");
@@ -1410,10 +1680,25 @@ bool VulkanRenderer::CreateSyncResources(
 // indipendently and sync only at the submissions
 // if we have multiple frames in flight we need multiple commands buffers
 // for each command buffer we need a command pool (do not alloc each commands)
-bool VulkanRenderer::CreateCommandBuffer(
+bool VulkanRenderer::CreateCommandBuffers(
     GLFWwindow* window
     , RendererContext& rendererContext
 ) {
+    // create a command pool for single use command buffers
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    poolInfo.queueFamilyIndex = rendererContext.vk.gfxQueueFamIdx;
+    if (vkCreateCommandPool(
+        rendererContext.vk.device
+        , &poolInfo
+        , nullptr
+        , &rendererContext.vk.commandPool
+    ) != VK_SUCCESS) {
+        showError("Unable to create command buffer pool");
+        return false;
+    }
+
     for (FrameResources& res : rendererContext.vk.frameResources)
     {
         // we'll give each frame its own pool, faster cmd buffer resets this way
@@ -1454,6 +1739,65 @@ bool VulkanRenderer::CreateCommandBuffer(
             assert(0 && "Unable to allocate command buffer");
             return false;
         }
+    }
+    return true;
+
+}
+
+bool VulkanRenderer::CreateIndirectDrawBuffers(
+    GLFWwindow* window
+    , RendererContext& rendererContext
+    , SceneContext& sceneContext
+) {
+    // For each frame in flight
+    for (FrameResources& res : rendererContext.vk.frameResources)
+    {
+        // indirect drawing buffer
+        const size_t indirectBuffByteSize = sceneContext.nodeWorld.maxNodes() * sizeof(VkDrawIndexedIndirectCommand);
+        bool bCreateBuffer = CreateBuffer(
+            rendererContext
+            , VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT
+            , indirectBuffByteSize
+            , true // write to it in CPU
+            , VMA_MEMORY_USAGE_AUTO
+            , &res.indirectDrawBuffer
+        );
+        if (!bCreateBuffer) {
+            showError("!bCreateBuffer");
+            return false;
+        }
+
+        // map indirect draw buffer
+        void* indBuffPtr = nullptr;
+        if (vmaMapMemory(
+            rendererContext.vk.vmaAllocator
+            , res.indirectDrawBuffer.allocation
+            , &indBuffPtr
+        ) != VK_SUCCESS) {
+            showError("Unable to map indirect draw buffer");
+            return false;
+        }
+        res.indirectDrawPtr = reinterpret_cast<VkDrawIndexedIndirectCommand*>(indBuffPtr);
+
+        // render item buffer (per-draw data)
+        const size_t renderItemByteSize = sceneContext.nodeWorld.maxNodes() * sizeof(RenderItem);
+        CreateBuffer(
+            rendererContext
+            , VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+            , renderItemByteSize
+            , true
+            , VMA_MEMORY_USAGE_AUTO
+            , &res.renderItemBuffer
+        );
+
+        // map indirect draw buffer
+        void* riBuffPtr = nullptr;
+        if (vmaMapMemory(rendererContext.vk.vmaAllocator, res.renderItemBuffer.allocation, &riBuffPtr) != VK_SUCCESS)
+        {
+            showError("Unable to map render item buffer");
+            return false;
+        }
+        res.renderItemPtr = reinterpret_cast<RenderItem*>(riBuffPtr);
     }
     return true;
 
@@ -1621,7 +1965,7 @@ bool VulkanRenderer::CreateImage(
     , uint32_t inWidth
     , uint32_t inHeight
     , int32_t inChannels
-    , uint32_t outImageId
+    , uint32_t& outImageId
     , GPUBuffer* outGPUBuffer
 ) {
     // create vk image and allocation
@@ -1818,7 +2162,7 @@ bool VulkanRenderer::CreateImage(
         .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 }
     };
-    if (!vkTransitionImageLayout(m_device, 1, &transition))
+    if (!vkTransitionImageLayout(rendererContext.vk.device, 1, &transition))
     {
         assert(0 && "Error transitioning GPU image");
         return 0;
@@ -1839,7 +2183,7 @@ bool VulkanRenderer::CreateImage(
         .regionCount = 1,
         .pRegions = &memCopy
     };
-    if (vkCopyMemoryToImage(m_device, &copyInfo) != VK_SUCCESS)
+    if (vkCopyMemoryToImage(rendererContext.vk.device, &copyInfo) != VK_SUCCESS)
     {
         assert(0 && "Error copying image data");
         return 0;
@@ -1859,6 +2203,7 @@ uint32_t VulkanRenderer::AddBuffer(
     return bufferId;
 };
 
+// We need at least one descriptor set because we are using bindless textures
 void VulkanRenderer::UpdateTextureDescriptors(
     RendererContext& rendererContext
     , SceneContext& sceneContext
@@ -1877,9 +2222,9 @@ void VulkanRenderer::UpdateTextureDescriptors(
 
     VkWriteDescriptorSet descSetWrite{};
     descSetWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descSetWrite.dstSet = sceneContext.globalDescSet;
+    descSetWrite.dstSet = rendererContext.vk.globalDescSet;
     descSetWrite.dstBinding = 0;
-    descSetWrite.dstArrayElement = 0;
+    descSetWrite.dstArrayElement = 0; // starting index, can be used for partial updates
     descSetWrite.descriptorCount = static_cast<uint32_t>(imageDescriptors.size());
     descSetWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     descSetWrite.pImageInfo = imageDescriptors.data();
@@ -1917,7 +2262,7 @@ bool VulkanRenderer::CreateDescriptorSets(
         rendererContext.vk.device
         , &poolInfo
         , nullptr
-        , &sceneContext.descPool
+        , &rendererContext.vk.descPool
     );
     if (bDescPoolCreated != VK_SUCCESS)
     {
@@ -1956,7 +2301,7 @@ bool VulkanRenderer::CreateDescriptorSets(
         rendererContext.vk.device
         , &layoutInfo
         , nullptr
-        , &sceneContext.globalDSLayout
+        , &rendererContext.vk.globalDSLayout
     );
     if (createDescriptorSetLayout != VK_SUCCESS)
     {
@@ -1967,14 +2312,14 @@ bool VulkanRenderer::CreateDescriptorSets(
     // create the actual descriptor sets
     VkDescriptorSetAllocateInfo descSetAllocInfo{};
     descSetAllocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    descSetAllocInfo.descriptorPool = sceneContext.descPool;
+    descSetAllocInfo.descriptorPool = rendererContext.vk.descPool;
     descSetAllocInfo.descriptorSetCount = 1;
-    descSetAllocInfo.pSetLayouts = &sceneContext.globalDSLayout;
+    descSetAllocInfo.pSetLayouts = &rendererContext.vk.globalDSLayout;
 
     VkResult bAllocateDescriptorSets = vkAllocateDescriptorSets(
         rendererContext.vk.device
         , &descSetAllocInfo
-        , &sceneContext.globalDescSet
+        , &rendererContext.vk.globalDescSet
     );
     if (bAllocateDescriptorSets != VK_SUCCESS)
     {
@@ -2244,13 +2589,14 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                 {
                     const tg3_accessor* accessor = &model.accessors[attr->value];
                     assert(accessor->type == TG3_TYPE_VEC3 && accessor->component_type == TG3_COMPONENT_TYPE_FLOAT);
-                    assert(sceneContext.vertOffset + accessor->count <= m_vertices.size() && "Not enough space to load vertices");
+                    assert(sceneContext.vertOffset + accessor->count <= sceneContext.vertices.size() && "Not enough space to load vertices");
                    
                     mesh.subMeshes[s].vertexCount = accessor->count;
                     WriteAttribute(
                         rendererContext
                         , sceneContext
                         , &Vertex::position
+                        , model
                         , attr
                     );
                 }
@@ -2262,6 +2608,7 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                         rendererContext
                         , sceneContext
                         , &Vertex::normal
+                        , model
                         , attr
                     );
                 }
@@ -2274,6 +2621,7 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                         rendererContext
                         , sceneContext
                         , &Vertex::color
+                        , model
                         , attr
                     );
                 }
@@ -2285,6 +2633,7 @@ std::vector<uint32_t> VulkanRenderer::LoadMeshes(
                         rendererContext
                         , sceneContext
                         , &Vertex::uv
+                        , model
                         , attr
                     );
                 }
@@ -2537,10 +2886,6 @@ bool VulkanRenderer::InitAssetsData(
     sceneContext.vertices.resize(totalVerts);
     sceneContext.indices.resize(totalIndices);
 
-    // setup specific scene limit
-    sceneContext.nodeWorld.initialize(1024);
-    sceneContext.nodeRenderStack.reserve(128);
-
     // fallback 1x1 white texture base color texture (0-index in tex array)
     uint32_t whitePixelData = 0xFFFFFFFF; // RGBA
     Image whitePixel{};
@@ -2553,7 +2898,7 @@ bool VulkanRenderer::InitAssetsData(
         rendererContext
     );
 
-    sceneContext.whiteImageId = UINT32_MAX;
+    sceneContext.whiteImageId = 0;
     GPUBuffer whiteStagingBuffer;
 
     bool bImageCreated = CreateImage(
@@ -2570,7 +2915,7 @@ bool VulkanRenderer::InitAssetsData(
 
     if (!bImageCreated) {
         assert(0 && "!bImageCreated");
-        return;
+        return false;
     }
 
     // submit and wait
@@ -2614,26 +2959,28 @@ bool VulkanRenderer::InitAssetsData(
     sceneContext.samplers.push_back(sampler);
     uint32_t whiteSamplerId = sceneContext.samplers.size();
 
-    {
-        Texture texture{};
-        texture.imageId = sceneContext.whiteImageId;
-        texture.samplerId = whiteSamplerId;
+    Texture texture{};
+    texture.imageId = sceneContext.whiteImageId;
+    texture.samplerId = whiteSamplerId;
 
-        sceneContext.textures.push_back(texture);    
-    }
-
+    sceneContext.textures.push_back(texture);    
+    
     //std::string gltfPath = "D:/glTF-Sample-Models/2.0/VC/glTF/VC.gltf";
     //gltfPath = "";
     //loadGltf("D:\\glTF-Sample-Models\\2.0\\DamagedHelmet\\glTF\\DamagedHelmet.gltf");
-    LoadGltf("C:\\Andrea\\CODE\\DROP\\models\\sydney_sprint\\scene.gltf");
+    LoadGltf(
+        rendererContext
+        , sceneContext
+        , "C:\\Andrea\\CODE\\DROP\\models\\mario_kart_8_deluxe_-_los_angeles_laps_tour\\scene.gltf"
+    );
     //loadGltf("D:/gltf Models/barn/scene.gltf");
     //loadGltf("S:/projects/boiler-3d/data/littlest_tokyo/glTF/littlest_tokyo.gltf");
     //loadGltf("D:/gltf Models/mario_kart_8_deluxe_-_los_angeles_laps_tour/scene.gltf");
 
     // scale root node
-    //Node &root = m_nodeWorld.getNode(m_rootNodeId);
-    //root.setScale(glm::vec3(0.01, 0.01, 0.01));
-    //root.setTranslation(glm::vec3(0, 1, 0));
+    Node &root = sceneContext.nodeWorld.getNode(sceneContext.rootNodeId);
+    root.setScale(glm::vec3(0.01, 0.01, 0.01));
+    root.setTranslation(glm::vec3(0, 1, 0));
 
     // staging buffers for geometry data
     GPUBuffer vertexBufferStage{};
@@ -2659,7 +3006,7 @@ bool VulkanRenderer::InitAssetsData(
         , indexBufferBytes
         , true
         , VMA_MEMORY_USAGE_AUTO
-        , &vertexBufferStage
+        , &indexBufferStage
     );
     if (!indexBufferStage.vkBuffer)
     {
@@ -2793,10 +3140,11 @@ bool VulkanRenderer::InitAssetsData(
     GPUBuffer matBuffer{};
     CreateBuffer(
         rendererContext
+        // General storage and read from shader
         , VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         , matDataBytes
-        , true
-        , VMA_MEMORY_USAGE_AUTO
+        , true // host access sequential for CPU
+        , VMA_MEMORY_USAGE_AUTO // buffer in BAR since mappable
         , &matBuffer
     );
 
@@ -2883,12 +3231,36 @@ void Renderer::DrawParticleEmitterSurface(
 void Renderer::Shutdown(
     GLFWwindow* window
     , RendererContext& rendererContext
+    , SceneContext& sceneContext
 ) {
     // MUST BE CALLED
     assert(0);
 
     // Flush GPU
     vkDeviceWaitIdle(rendererContext.vk.device);
+
+    // clean up descriptor layouts and pool
+    vkDestroyDescriptorSetLayout(rendererContext.vk.device, rendererContext.vk.globalDSLayout, nullptr);
+    vkDestroyDescriptorPool(rendererContext.vk.device, rendererContext.vk.descPool, nullptr);
+
+    // delete textures and samplers
+    for (auto& img : sceneContext.images)
+    {
+        vkDestroyImageView(rendererContext.vk.device, img.imageView, nullptr);
+        vkDestroyImage(rendererContext.vk.device, img.image, nullptr);
+        vmaFreeMemory(rendererContext.vk.vmaAllocator, img.allocation);
+    }
+    for (VkSampler sampler : sceneContext.samplers)
+    {
+        vkDestroySampler(rendererContext.vk.device, sampler, nullptr);
+    }
+
+    // delete buffers
+    for (auto& buff : sceneContext.buffers)
+    {
+        vkDestroyBuffer(rendererContext.vk.device, buff.vkBuffer, nullptr);
+        vmaFreeMemory(rendererContext.vk.vmaAllocator, buff.allocation);
+    }
 
     // frame / sync object cleanup
     if (rendererContext.vk.timelineSemaphore)
@@ -2899,6 +3271,7 @@ void Renderer::Shutdown(
             , nullptr
         );
     }
+
     for (auto& res : rendererContext.vk.frameResources)
     {
         vkDestroySemaphore(
@@ -2911,6 +3284,16 @@ void Renderer::Shutdown(
             , res.commandPool
             , nullptr
         ); // destroys buffers implicitly
+
+        // indirect draw
+        vmaUnmapMemory(rendererContext.vk.vmaAllocator, res.indirectDrawBuffer.allocation);
+        vkDestroyBuffer(rendererContext.vk.device, res.indirectDrawBuffer.vkBuffer, nullptr);
+        vmaFreeMemory(rendererContext.vk.vmaAllocator, res.indirectDrawBuffer.allocation);
+
+        // render items
+        vmaUnmapMemory(rendererContext.vk.vmaAllocator, res.renderItemBuffer.allocation);
+        vkDestroyBuffer(rendererContext.vk.device, res.renderItemBuffer.vkBuffer, nullptr);
+        vmaFreeMemory(rendererContext.vk.vmaAllocator, res.renderItemBuffer.allocation);
     }
 
     // one-time use command buffer pool
@@ -3082,16 +3465,18 @@ void Renderer::RecompileAllShadersInMaterials(
     , RendererContext& rendererContext
 )
 {
+
+#ifndef DROP_GLTF
     for (size_t i = 0; i < sceneContext.materials->size(); i++)
     {
         Material& CurrentMaterial = sceneContext.materials->at(i);
         Shader& CurrentShader = rendererContext.shaders[CurrentMaterial.shaderID];
         CurrentShader.ReCompileShader();
     }
+#endif // !DROP_GLTF
+
 }
 
-
-}
 
 }
 #endif // DROP_VULKAN

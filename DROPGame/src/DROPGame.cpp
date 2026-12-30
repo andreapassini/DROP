@@ -98,6 +98,7 @@ public:
         LOG_TRACE("GetExecutablePath: " + GetExecutablePath());
         LOG_TRACE("GetRelativeProjectPath: " + GetRelativeProjectPath());
                 
+#ifndef DROP_GLTF
 #pragma region Assets
         gameEngine->m_Models.emplace_back(GetFullPath("\\models\\cube.obj"));
         gameEngine->m_Models.emplace_back(GetFullPath("\\models\\sphere.obj"));
@@ -159,6 +160,7 @@ public:
         }
 #pragma endregion
 
+#endif
         gameEngine->g_activeScene->ecs.RegisterComponent<Tag>();
         gameEngine->g_activeScene->ecs.RegisterComponent<TransformComponent>();
 

@@ -351,6 +351,7 @@ namespace Drop
 		Renderer::Shutdown(
 			rendererContext.window
 			, rendererContext
+			, sceneContext
 		);
 
 #ifdef DROP_VULKAN

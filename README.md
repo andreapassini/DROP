@@ -108,13 +108,40 @@ Instead of binding each texture and sample to a specific shader
 we allow every shaders to reach into the buffer via id,
 this allows for less GPU driver calls for bindings 
 
+## Draw Call
+
+### MULTI-DRAW INDIRECT
+
+to avoid doing a lot of draw call
+bunch every object in a command buffer and submit once
+
+
 ## Shaders
+
+### Push Constants
+
+Fast and easy way to push small constant data into GPU to be used by the shader.
+Usually encoded in high speed GPU registers.
 
 ### Textures Samplers and Binding
 
 #### Descriptor
 
+Describe a resource to be used in the graphics pipeline.
+Like: 
+- image
+- sampler
+- buffer
+
 #### Descriptor Set
+
+Mapping table, the descriptor it contains map resources in what the shader should expect.
+Resources exposed to the shader must be bind to a location.
+The shader must know the location.
+
+The binding location is just an index inside the descriptor set buffer.
+
+We can update the descriptor, even partially.
 
 ## Mesh
 
