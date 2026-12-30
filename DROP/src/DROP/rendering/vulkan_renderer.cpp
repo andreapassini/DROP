@@ -753,6 +753,14 @@ bool VulkanRenderer::CreateLogicalDevice(
     if (!supportedFeatures13.dynamicRendering 
         || !supportedFeatures13.synchronization2 
         || !supportedFeatures12.timelineSemaphore
+        || !supportedFeatures12.bufferDeviceAddress
+        || !supportedFeatures12.scalarBlockLayout
+        || !supportedFeatures12.descriptorIndexing
+        || !supportedFeatures12.descriptorBindingSampledImageUpdateAfterBind
+        || !supportedFeatures12.descriptorBindingPartiallyBound
+        || !supportedFeatures12.runtimeDescriptorArray
+        || !supportedFeatures.features.shaderInt64
+        || !supportedFeatures.features.multiDrawIndirect
     ) {
         //assert(0 && "Physical device doesn't meet the feature requirements");
         assert(0 && "Physical device doesn't meet the feature requirements");
@@ -765,6 +773,7 @@ bool VulkanRenderer::CreateLogicalDevice(
     VkPhysicalDeviceVulkan14Features features14{};
     features14.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES;
     features14.pNext = nullptr;
+    features14.hostImageCopy = VK_FALSE; // enable if you have support
 
     VkPhysicalDeviceVulkan13Features features13{};
     features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
@@ -775,7 +784,14 @@ bool VulkanRenderer::CreateLogicalDevice(
     VkPhysicalDeviceVulkan12Features features12{};
     features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     features12.pNext = &features13;
+    features12.descriptorIndexing = VK_TRUE;
+    features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+    features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+    features12.descriptorBindingPartiallyBound = VK_TRUE;
+    features12.runtimeDescriptorArray = VK_TRUE;
+    features12.scalarBlockLayout = VK_TRUE;
     features12.timelineSemaphore = VK_TRUE; // Streamlined multi-frame-in-flight handling
+    features12.bufferDeviceAddress = VK_TRUE;
 
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
