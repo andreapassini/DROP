@@ -1337,7 +1337,8 @@ bool VulkanRenderer::CreateShaders(
     // create the shader modules that we'll need for the graphics pipeline
     rendererContext.vk.vertShader = CreateShaderModule(
         rendererContext.vk.device
-        , "vulkanTriangle.vert"
+        //, "vulkanTriangle.vert"
+        , "vulkan.vert"
         , shaderc_shader_kind::shaderc_vertex_shader
     );
     if (!rendererContext.vk.vertShader)
@@ -1347,7 +1348,8 @@ bool VulkanRenderer::CreateShaders(
 
     rendererContext.vk.fragShader = CreateShaderModule(
         rendererContext.vk.device
-        , "vulkanTriangle.frag"
+        //, "vulkanTriangle.frag"
+        , "vulkan.frag"
         , shaderc_shader_kind::shaderc_fragment_shader
     );
     if (!rendererContext.vk.fragShader)
@@ -2971,7 +2973,7 @@ bool VulkanRenderer::InitAssetsData(
     LoadGltf(
         rendererContext
         , sceneContext
-        , "C:\\Andrea\\CODE\\DROP\\models\\mario_kart_8_deluxe_-_los_angeles_laps_tour\\scene.gltf"
+        , "E:\\ANDREA\\FREE_TIME\\CODE\\DROPGame\\DROP\\models\\mario_kart_8_deluxe_-_los_angeles_laps_tour\\scene.gltf"
     );
     //loadGltf("D:/gltf Models/barn/scene.gltf");
     //loadGltf("S:/projects/boiler-3d/data/littlest_tokyo/glTF/littlest_tokyo.gltf");
@@ -3233,9 +3235,6 @@ void Renderer::Shutdown(
     , RendererContext& rendererContext
     , SceneContext& sceneContext
 ) {
-    // MUST BE CALLED
-    assert(0);
-
     // Flush GPU
     vkDeviceWaitIdle(rendererContext.vk.device);
 
